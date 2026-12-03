@@ -179,7 +179,7 @@ public sealed class GameDataTests : IDisposable
     }
 
     [Fact]
-    public void Container_items_are_the_plain_supported_items_and_the_ferro_and_light_shield()
+    public void Container_items_are_the_plain_supported_items_and_every_weapon_and_shield()
     {
         EditorGameData data = EditorGameData.Load(_folder.Path, SyntheticGameData.SpawnDefaults);
 
@@ -187,7 +187,9 @@ public sealed class GameDataTests : IDisposable
         [
             new ContainerItem("DA_Item_Battery", "Battery", 15),
             new ContainerItem("DA_Item_BattleRifle_BreachAction_01", "Ferro", 1),
+            new ContainerItem("DA_Item_BattleRifle_Other_01", null, 1),
             new ContainerItem("DA_Item_Armor_LightBody", null, 1),
+            new ContainerItem("DA_Item_Armor_HeavyBody", null, 1),
             new ContainerItem("DA_Item_Wires", null, 10),
         ], data.ContainerItems);
     }

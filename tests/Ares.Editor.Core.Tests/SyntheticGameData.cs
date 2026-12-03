@@ -40,7 +40,7 @@ internal static class SyntheticGameData
               {"name": "maps/TestMap/world.json", "sha256": "x", "rowCount": 1}
             ]}
             """);
-        // Items: a plain one with a name, a rifle and an armor (only the Ferro I and the Light Shield are container items),
+        // Items: a plain one with a name, two rifles and two armors (all container items),
         // an item with child slots, a currency and the unsupported zipline.
         folder.Write("usable-items.json", """
             [

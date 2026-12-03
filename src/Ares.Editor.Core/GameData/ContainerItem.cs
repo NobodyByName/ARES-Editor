@@ -17,17 +17,13 @@ public sealed record ContainerItem(string TechnicalName, string? DisplayName, in
     private const int Unarmed = 20;
     private const int Augment = 21;
 
-    // ARES-Server ItemTechnicalNames.FerroI and LightShield: the weapon and shield ARES carries.
-    private const string FerroI = "DA_Item_BattleRifle_BreachAction_01";
-    private const string LightShield = "DA_Item_Armor_LightBody";
-
-    // ARES-Server ItemSupport.Unsupported.
+    // ARES-Server ItemSupport.NotLoot.
     private static readonly HashSet<string> s_unsupported = new(StringComparer.Ordinal) { "DA_Item_Zipline" };
 
     /// <summary>
     /// The catalogue items a world loot container can hold, by usable index, as ARES-Server's
     /// <c>LoadoutDefinitions.ContainerItems</c> selects them: the supported items without child slots outside the
-    /// categories with gameplay of their own, and the Ferro I and the Light Shield.
+    /// categories with gameplay of their own, and every weapon and shield.
     /// </summary>
     internal static List<ContainerItem> Select(List<UsableItemRow> catalogue, List<ItemValueRow> values)
     {
@@ -58,7 +54,7 @@ public sealed record ContainerItem(string TechnicalName, string? DisplayName, in
                 [.. (item.LootPlacements ?? []).Select(placement => new ItemPlacement(placement.SocketTag, placement.ExcludeTags))], item.LootAvoidGroups ?? []))];
     }
 
-    private static bool IsContainerItem(UsableItemRow item) => item.TechnicalName is FerroI or LightShield || IsPlain(item);
+    private static bool IsContainerItem(UsableItemRow item) => item.Category is Launcher or Rifle or Armor || IsPlain(item);
 
     private static bool IsPlain(UsableItemRow item) =>
         item is { HasChildSlots: false, Category: not (Launcher or Rifle or Armor or Augment or MeleeWeapon or Unarmed or Currency or Generator or MetaItem) }
