@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Warnings are errors and the code style rules run in the build, so only whitespace is left to the format check.
+      - name: Build
+        run: dotnet build ARES-Editor.slnx -c Release
+      - name: Check formatting
+        run: dotnet format whitespace ARES-Editor.slnx --verify-no-changes
+      # Tests that read real data (ARES-Server's content files, extracted game data) are skipped here (see README.md).
+      - name: Test
+        run: dotnet test --solution ARES-Editor.slnx -c Release --no-build
