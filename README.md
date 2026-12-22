@@ -65,6 +65,19 @@ Linux needs WebKitGTK 4.1 for the window (often packaged as `webkit2gtk-4.1` or
 repository (or `ARES_CONTENT_DIR`), and an extracted game data folder named by `ARES_GAMEDATA_DIR`;
 otherwise they are skipped.
 
+## Commit messages
+
+Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), with the
+[type's emoji](https://gist.github.com/parmentf/359667bf23e08a1bd8241fbf47ecdef0) before the description, for
+example `feat(map): ✨ Show the loot placement limiters`. The types are `feat` ✨, `fix` 🐛, `docs` 📚, `style` 💎,
+`refactor` 🔨, `perf` 🚀, `test` 🚨, `build` 📦, `ci` 👷 and `chore` 🔧; the scope is optional.
+
+Turn on the hook that checks each message as you commit, once per clone (CI checks them too):
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## License
 
 GPL-3.0-or-later; see `LICENSE` and `THIRD-PARTY-NOTICES.txt`.
