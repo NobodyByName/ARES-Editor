@@ -21,7 +21,8 @@ public enum GeometryKind
 /// </summary>
 /// <remarks>
 /// Objects are the placements that block the Visibility channel, which sight traces use, so blockers nobody sees
-/// (invisible walls, water planes that only stop bullets, trigger-only parts) are left out. Each drawn body shows its
+/// (invisible walls, water planes that only stop bullets, trigger-only parts) are left out. Doors are drawn closed, with
+/// their barricade if they can have one. Each drawn body shows its
 /// simple collision, or its complex meshes when it has no simple shapes (<see cref="BodyMesh"/>); the landscape is drawn
 /// at half resolution (<see cref="LandscapeMesh"/>). A cell is shown when it belongs to the base map or any of its data
 /// layers is switched on, as ARES-Raid's collision world decides.
@@ -127,7 +128,7 @@ public sealed class MapGeometry
         for (int index = 0; index < map.Placements.Length; index++)
         {
             BodyPlacement placement = map.Placements[index];
-            if ((placement.BlockedChannels & VisibilityChannel) == 0)
+            if ((placement.BlockedChannels & VisibilityChannel) == 0 || map.OpenLeaves.Contains(index))
             {
                 continue;
             }
@@ -234,7 +235,7 @@ public sealed record GeometryLayer(string Name, int PlacementCount);
 /// <param name="Bodies">Collision bodies in the file.</param>
 /// <param name="Placements">Body placements in the file.</param>
 /// <param name="HeightFieldTiles">Landscape tiles in the file.</param>
-/// <param name="DrawnPlacements">Placements drawn (those that block the Visibility channel).</param>
+/// <param name="DrawnPlacements">Placements drawn (those that block the Visibility channel, with every door closed).</param>
 /// <param name="ObjectTriangles">Triangles of the drawn placements, after placing every one.</param>
 /// <param name="LandscapeTriangles">Triangles of the landscape as drawn.</param>
 /// <param name="Bytes">Size of all chunks' data.</param>

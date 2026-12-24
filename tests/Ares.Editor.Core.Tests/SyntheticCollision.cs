@@ -3,10 +3,10 @@ using System.Text;
 namespace Ares.Editor.Core.Tests;
 
 /// <summary>
-/// A small map-collision file (ARES <c>ARESCOLL</c> version 3) written byte by byte, following ARES-Server's
+/// A small map-collision file (ARES <c>ARESCOLL</c> version 4) written byte by byte, following ARES-Server's
 /// <c>MapCollisionFile</c> layout: two cells (the base map and one data layer), four bodies (a box whose complex mesh is
-/// not drawn, a complex-only quad, a hull placed only as an invisible blocker, a capsule) and one 5 × 5 landscape tile
-/// with a hole.
+/// not drawn, a complex-only quad, a hull placed only as an invisible blocker, a capsule), a door whose leaf is the box
+/// and one 5 × 5 landscape tile with a hole.
 /// </summary>
 internal static class SyntheticCollision
 {
@@ -20,7 +20,8 @@ internal static class SyntheticCollision
 
     /// <summary>The file's bytes.</summary>
     /// <param name="version">The format version to write in the header.</param>
-    public static byte[] Bytes(int version = 3)
+    /// <param name="openLeafKind">The kind written for the open leaf (2 in a valid file).</param>
+    public static byte[] Bytes(int version = 4, byte openLeafKind = 2)
     {
         using MemoryStream stream = new();
         using BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true);
@@ -31,6 +32,7 @@ internal static class SyntheticCollision
         Section(writer, "CELL", Cells);
         Section(writer, "BODY", Bodies);
         Section(writer, "PLAC", Placements);
+        Section(writer, "DOOR", parts => DoorParts(parts, openLeafKind));
         Section(writer, "HFLD", HeightFields);
         writer.Flush();
         return stream.ToArray();
@@ -135,11 +137,25 @@ internal static class SyntheticCollision
     // Per placement: body, cell, blocked channels, translation (doubles), rotation, scale, surface, material slots.
     private static void Placements(BinaryWriter writer)
     {
-        writer.Write(4);
+        writer.Write(5);
         Placement(writer, 0, 0, WorldStatic | Visibility, 1000, 2000, 300, scale: 1);
         Placement(writer, 1, 1, Visibility, 30000, 0, 0, scale: 1);
         Placement(writer, 2, 0, PlayerPawn, 1000, 2000, 300, scale: 1);
         Placement(writer, 3, 0, Visibility, 0, 30000, 0, scale: 2);
+        Placement(writer, 0, 0, WorldStatic | Visibility, 1500, 2000, 300, scale: 1);
+    }
+
+    // Per part: placement, name of the door's actor, kind. The first box is the leaf of a closed door, the second the
+    // same leaf once the door is open.
+    private static void DoorParts(BinaryWriter writer, byte openLeafKind)
+    {
+        writer.Write(2);
+        writer.Write(0);
+        WriteString(writer, "Door");
+        writer.Write((byte)1);
+        writer.Write(4);
+        WriteString(writer, "Door");
+        writer.Write(openLeafKind);
     }
 
     private static void Placement(BinaryWriter writer, int body, int cell, uint channels, double x, double y, double z, float scale)

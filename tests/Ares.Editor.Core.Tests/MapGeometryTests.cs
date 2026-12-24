@@ -25,9 +25,10 @@ public sealed class MapGeometryTests
         Assert.Equal(CollisionTraceFlag.SimpleAsComplex, map.Bodies[2].TraceFlag);
         Assert.Equal(4, Assert.Single(map.Bodies[2].ConvexHulls).Polygons.Length);
         Assert.Equal(50f, Assert.Single(map.Bodies[3].Capsules).HalfLength);
-        Assert.Equal(4, map.Placements.Length);
+        Assert.Equal(5, map.Placements.Length);
         Assert.Equal(new WorldVector(1000, 2000, 300), map.Placements[0].Translation);
         Assert.Equal(1, map.Placements[1].CellIndex);
+        Assert.Equal([4], map.OpenLeaves);
         HeightFieldTile tile = Assert.Single(map.HeightFields);
         Assert.Equal((5, 5, 100f), (tile.CountX, tile.CountY, tile.SpacingX));
         Assert.Equal(HeightFieldCellFlags.LowYTriangleHole, tile.CellFlags[0]);
@@ -38,8 +39,11 @@ public sealed class MapGeometryTests
     [Fact]
     public void The_reader_refuses_other_versions_and_broken_files()
     {
-        EditorDataException version = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(version: 2)));
-        Assert.Contains("version 2", version.Message, StringComparison.Ordinal);
+        EditorDataException version = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(version: 3)));
+        Assert.Contains("version 3", version.Message, StringComparison.Ordinal);
+
+        EditorDataException kind = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(openLeafKind: 3)));
+        Assert.Contains("unknown kind 3", kind.Message, StringComparison.Ordinal);
 
         byte[] bytes = SyntheticCollision.Bytes();
         Assert.Throws<EditorDataException>(() => Read(bytes[..^5]));
@@ -64,7 +68,8 @@ public sealed class MapGeometryTests
         Assert.Equal(13, landscape.TriangleCount);
         Assert.Equal(14, landscape.VertexCount);
 
-        // The box (its simple shape, not its complex triangle) at (1000, 2000, 300) cm: three = (x, z, y) / 100.
+        // The box (its simple shape, not its complex triangle) at (1000, 2000, 300) cm: three = (x, z, y) / 100. It is the
+        // leaf of a door: where it is once the door is open is left out.
         GeometryChunk box = geometry.Chunks[1];
         Assert.Equal(12, box.TriangleCount);
         Assert.Equal(new Vector3(9, 2, 19), box.Minimum);
@@ -82,7 +87,7 @@ public sealed class MapGeometryTests
         Assert.Equal(299.4f, capsule.Minimum.Z, 3);
 
         GeometryStatistics statistics = geometry.Statistics;
-        Assert.Equal((2, 4, 4, 1, 3), (statistics.Cells, statistics.Bodies, statistics.Placements, statistics.HeightFieldTiles, statistics.DrawnPlacements));
+        Assert.Equal((2, 4, 5, 1, 3), (statistics.Cells, statistics.Bodies, statistics.Placements, statistics.HeightFieldTiles, statistics.DrawnPlacements));
         Assert.Equal(12 + 2 + capsule.TriangleCount, statistics.ObjectTriangles);
         Assert.Equal(13, statistics.LandscapeTriangles);
         Assert.Equal(geometry.Chunks.Sum(chunk => (long)chunk.Data.Length), statistics.Bytes);

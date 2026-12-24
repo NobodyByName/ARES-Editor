@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Numerics;
 using Ares.Editor.Core.GameData;
@@ -14,6 +15,10 @@ namespace Ares.Editor.Core.Geometry;
 /// <param name="Cells">The streaming cells.</param>
 /// <param name="Bodies">The collision bodies, each in its own local space.</param>
 /// <param name="Placements">The bodies placed in the world.</param>
+/// <param name="OpenLeaves">
+/// The placements that are a door's moving part where it is once the door is open. The file holds such a part twice; its
+/// place while the door is closed is another placement.
+/// </param>
 /// <param name="HeightFields">The landscape tiles.</param>
 internal sealed record CollisionMap(
     int GameBuildId,
@@ -21,6 +26,7 @@ internal sealed record CollisionMap(
     ImmutableArray<CollisionCell> Cells,
     ImmutableArray<CollisionBody> Bodies,
     ImmutableArray<BodyPlacement> Placements,
+    FrozenSet<int> OpenLeaves,
     ImmutableArray<HeightFieldTile> HeightFields);
 
 /// <summary>A streaming cell, which owns placements and height-field tiles (server <c>MapCell</c>).</summary>
