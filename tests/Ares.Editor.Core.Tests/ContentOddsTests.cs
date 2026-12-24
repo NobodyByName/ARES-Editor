@@ -88,6 +88,31 @@ public sealed class ContentOddsTests : IDisposable
     }
 
     [Fact]
+    public void A_type_pool_entry_that_names_an_item_draws_it_and_stays_when_saved()
+    {
+        string contents = Contents.Replace("\"dropTag\": \"Item.Drop.Type.Salvage.Material\"", "\"item\": \"DA_Item_Wires\"", StringComparison.Ordinal)
+            .Replace("\"excludedDropTags\": []", "\"excludedDropTags\": [\"Item.Drop.Type.Salvage.Material.Rare\"]", StringComparison.Ordinal);
+        LootContentsDocument document = LootContentsDocument.Load(_folder.Write("named/" + LootContentsDocument.FileName, contents));
+        LootTypeEntry entry = Assert.Single(document.TypePools[0].Entries);
+        Assert.Equal((null, "DA_Item_Wires", "DA_Item_Wires"), (entry.DropTag, entry.Item, entry.Text));
+
+        RolledContents rolled = new ContainerContentRolls(_workspace.GameData.Roll, document).Roll(null, SyntheticGameData.Box, 4, LootArea.Unknown, new Random(1));
+        Assert.Equal(("DA_Item_Wires", "DA_Item_Wires"), (Assert.Single(rolled.Stacks).Item, rolled.Stacks[0].Group));
+
+        entry.Weight = 2;
+        document.Save();
+        Assert.Equal("DA_Item_Wires", Assert.Single(LootContentsDocument.Load(document.FilePath).TypePools[0].Entries).Item);
+    }
+
+    [Fact]
+    public void A_type_pool_entry_needs_a_drop_tag_or_an_item()
+    {
+        string contents = Contents.Replace("\"dropTag\": \"Item.Drop.Type.Salvage.Material\", ", string.Empty, StringComparison.Ordinal);
+        string path = _folder.Write("bare/" + LootContentsDocument.FileName, contents);
+        Assert.Throws<EditorDataException>(() => LootContentsDocument.Load(path));
+    }
+
+    [Fact]
     public void A_loose_socket_gets_a_table_item_its_tag_accepts()
     {
         LooseItemRolls rolls = new(_workspace.GameData.Roll, _workspace.Contents);

@@ -8,7 +8,7 @@ namespace Ares.Editor.Core.Matching;
 /// <param name="Item">The item's technical name.</param>
 /// <param name="Label">The item's in-game name, else its technical name.</param>
 /// <param name="Amount">Items in the stack.</param>
-/// <param name="Group">What it came from: the tier, the type pool entry's drop tag, the extra stack or the rule list.</param>
+/// <param name="Group">What it came from: the tier, the type pool entry's drop tag or item, the extra stack or the rule list.</param>
 /// <param name="Added">Whether a contents profile's <c>add</c> brought the item.</param>
 public sealed record RolledStack(string Item, string Label, int Amount, string Group, bool Added = false);
 
@@ -379,9 +379,10 @@ public sealed class ContainerContentRolls
 
     private static int Uniform(CountRange range, Random random) => range.Max <= range.Min ? range.Min : random.Next(range.Min, range.Max + 1);
 
-    internal static bool Matches(RollItem item, LootTypeEntry entry) =>
-        item.DropTags.Any(tag => LootMatching.IsTagOrBelow(tag, entry.DropTag))
-        && !item.DropTags.Any(tag => entry.ExcludedDropTags.Any(excluded => LootMatching.IsTagOrBelow(tag, excluded)));
+    /// <summary>The items an entry offers (ARES-Server <c>LootTypeEntry.Select</c>): a named item joins even with a root excluded drop tag.</summary>
+    internal static IEnumerable<RollItem> Offered(LootTypeEntry entry, IEnumerable<RollItem> items, IEnumerable<RollItem> allowed) =>
+        ContentProfiles.Brings(entry, items, allowed)
+            .Where(item => !item.DropTags.Any(tag => entry.ExcludedDropTags.Any(excluded => LootMatching.IsTagOrBelow(tag, excluded))));
 
     private Prepared Prepare(string? containerTag, string containerClass) => _prepared.GetOrAdd((containerTag ?? string.Empty, containerClass), key =>
     {
@@ -440,8 +441,8 @@ public sealed class ContainerContentRolls
 
     // A type pool or extra stack entry's items, filtered and weighted by the profiles.
     private DrawEntry EntryOf(LootTypeEntry entry, MergedProfile profile) =>
-        new(entry.DropTag, entry.Weight, new CountRange(entry.Amount.Min, entry.Amount.Max),
-            [.. _items.Where(item => Matches(item, entry) && profile.Keeps(item)).Select(item => new WeightedItem(item, profile.Multiplier(item)))], false);
+        new(entry.Text, entry.Weight, new CountRange(entry.Amount.Min, entry.Amount.Max),
+            [.. Offered(entry, _data.Items, _items).Where(profile.Keeps).Select(item => new WeightedItem(item, profile.Multiplier(item)))], false);
 
     // The pool of the tag itself, else of its nearest parent tag.
     private PreparedPool? FindTablePool(string containerTag)

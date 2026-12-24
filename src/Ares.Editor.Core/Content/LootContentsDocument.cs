@@ -302,27 +302,20 @@ public sealed class LootExtraStack : JsonObjectView
 }
 
 /// <summary>
-/// An entry of a type pool or of the extra stack (ARES-Server <c>LootTypeEntryDocument</c>): items chosen by drop tag,
-/// and how each stack of them looks.
+/// An entry of a type pool, a loose item pool or the extra stack (ARES-Server <c>LootTypeEntryDocument</c>): items chosen by
+/// drop tag, or one item by technical name, and how each stack of them looks.
 /// </summary>
-public sealed class LootTypeEntry : JsonObjectView
+public sealed class LootTypeEntry : LootMatch
 {
-    private static readonly string[] s_order = ["dropTag", "amount", "weight", "excludedDropTags"];
+    private static readonly string[] s_order = ["dropTag", "item", "amount", "weight", "excludedDropTags"];
 
     internal LootTypeEntry(JsonObject node)
         : base(node, s_order)
     {
-        Expect("dropTag", JsonMember.String, required: true);
+        Expect("dropTag", JsonMember.String, required: Item is null);
         Expect("weight", JsonMember.Number, required: false);
         Expect("excludedDropTags", JsonMember.Strings, required: false);
         Amount = RequiredObject("amount", amount => new LootCount(amount));
-    }
-
-    /// <summary>Drop tag of the items: an item with this tag or one below it.</summary>
-    public string DropTag
-    {
-        get => GetString("dropTag")!;
-        set => SetString("dropTag", value ?? throw new ArgumentNullException(nameof(value)));
     }
 
     /// <summary>Items per stack.</summary>
@@ -340,6 +333,14 @@ public sealed class LootTypeEntry : JsonObjectView
     {
         get => GetStrings("excludedDropTags");
         set => SetStrings("excludedDropTags", value, required: false);
+    }
+
+    /// <summary>Gives an entry that has a drop tag another one.</summary>
+    /// <param name="dropTag">The drop tag.</param>
+    public void SetDropTag(string dropTag)
+    {
+        ArgumentNullException.ThrowIfNull(dropTag);
+        SetString("dropTag", dropTag);
     }
 
     internal static LootTypeEntry Create(string dropTag, int min, int max)

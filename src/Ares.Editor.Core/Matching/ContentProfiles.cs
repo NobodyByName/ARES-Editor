@@ -368,10 +368,10 @@ public static class ContentProfiles
 
             foreach (LootTypeEntry entry in extra.Entries ?? (IEnumerable<LootTypeEntry>)[])
             {
-                CheckRange(entry.Amount, 1, $"the amount of extra stack entry {entry.DropTag}", Add);
+                CheckRange(entry.Amount, 1, $"the amount of extra stack entry {entry.Text}", Add);
                 if (entry.Weight < 0)
                 {
-                    Add($"the weight of extra stack entry {entry.DropTag} is below 0");
+                    Add($"the weight of extra stack entry {entry.Text} is below 0");
                 }
             }
 

@@ -202,7 +202,7 @@ public sealed class ContentEditTests : IDisposable
         contents.ExtraStack.Chance = 0.2;
         contents.TargetStacks[0].Weight = 4;
         LootTypeEntry extra = contents.ExtraStack.AddEntry("Item.Drop.Ammo", 5, 10);
-        extra.DropTag = "Item.Drop.Ammo.Light";
+        extra.SetDropTag("Item.Drop.Ammo.Light");
         extra.Weight = 2;
         extra.ExcludedDropTags = ["Item.Drop.Ammo.Heavy"];
         LootTypePool pool = contents.AddTypePool("Raider", 1, 3);

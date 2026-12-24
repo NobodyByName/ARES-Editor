@@ -37,14 +37,23 @@
                 @foreach (LootTypeEntry entry in entries)
                 {
                     <tr @key="entry">
-                        <td><input list="@DropTagList" value="@entry.DropTag" spellcheck="false" aria-label="Drop tag" @onchange="args => SetDropTag(entry, args.Value as string)" /></td>
+                        <td>
+                            @if (entry.DropTag is { } dropTag)
+                            {
+                                <input list="@DropTagList" value="@dropTag" spellcheck="false" aria-label="Drop tag" @onchange="args => SetDropTag(entry, args.Value as string)" />
+                            }
+                            else
+                            {
+                                <span title="One item, by its technical name">@entry.Item</span>
+                            }
+                        </td>
                         <td class="range">
                             <NumberInput Value="entry.Amount.Min" Integer="true" Min="1" Label="Smallest stack" ValueChanged="value => SetAmount(entry, value, entry.Amount.Max, minChanged: true)" />
                             <span>–</span>
                             <NumberInput Value="entry.Amount.Max" Integer="true" Min="1" Label="Largest stack" ValueChanged="value => SetAmount(entry, entry.Amount.Min, value, minChanged: false)" />
                         </td>
                         <td><NumberInput Value="entry.Weight" Min="0" Label="Weight" ValueChanged="value => Edit(() => entry.Weight = value ?? 1)" /></td>
-                        <td><button class="quiet remove" aria-label="@($"Remove {entry.DropTag}")" @onclick="() => Edit(() => entries.Remove(entry))">✕</button></td>
+                        <td><button class="quiet remove" aria-label="@($"Remove {entry.Text}")" @onclick="() => Edit(() => entries.Remove(entry))">✕</button></td>
                     </tr>
                 }
             </tbody>
@@ -97,7 +106,7 @@ else
     public string DropTagList { get; set; } = string.Empty;
 
     private static string EntriesText(IReadOnlyList<LootTypeEntry> entries) =>
-        entries.Count == 0 ? "none" : string.Join(", ", entries.Select(entry => $"{entry.DropTag} ×{Display.Number(entry.Weight)}"));
+        entries.Count == 0 ? "none" : string.Join(", ", entries.Select(entry => $"{entry.Text} ×{Display.Number(entry.Weight)}"));
 
     private void Edit(Action change)
     {
@@ -140,7 +149,7 @@ else
         string tag = text?.Trim() ?? string.Empty;
         if (tag.Length > 0 && tag != entry.DropTag)
         {
-            Edit(() => entry.DropTag = tag);
+            Edit(() => entry.SetDropTag(tag));
         }
     }
 

@@ -55,7 +55,7 @@ public sealed class LooseItemRolls
             .Select(item => (item, ContainerContentRolls.TierIndex(contents, item))).Where(entry => entry.Item2 >= 0)];
         foreach (LootTypeEntry entry in _settings.Pools.SelectMany(pool => pool.Entries))
         {
-            _entryItems.TryAdd(entry, [.. _allowed.Where(item => ContainerContentRolls.Matches(item, entry))]);
+            _entryItems.TryAdd(entry, [.. ContainerContentRolls.Offered(entry, data.Items, _allowed)]);
         }
     }
 
@@ -171,7 +171,7 @@ public sealed class LooseItemRolls
             WeightedItem[] items = chosen.Items;
             RollItem item = items[ContainerContentRolls.Pick(items, entry => entry.Weight, random)].Item;
             return new RolledStack(item.TechnicalName, item.Label,
-                ContainerContentRolls.Amount(item, new CountRange(chosen.Entry.Amount.Min, chosen.Entry.Amount.Max), random), $"{pool!.Name}: {chosen.Entry.DropTag}");
+                ContainerContentRolls.Amount(item, new CountRange(chosen.Entry.Amount.Min, chosen.Entry.Amount.Max), random), $"{pool!.Name}: {chosen.Entry.Text}");
         }
 
         int tier = ContainerContentRolls.PickTier(_contents, prepared.Profile, [.. prepared.Candidates.Select(entry => entry.Tier).Distinct().Order()], area, random);
