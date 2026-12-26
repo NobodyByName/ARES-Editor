@@ -30,8 +30,9 @@ internal static class MapCollisionReader
     private const int MaximumNameLength = 4096;
     private const int CellFlagMask = 0b111;
 
-    // The kinds of door part (server DoorPartKind): barricade 0, closed leaf 1, open leaf 2.
+    // The kinds of door part (server DoorPartKind): barricade 0, closed leaf 1, open leaf 2, flat bridge 3, raised bridge 4.
     private const byte OpenLeafKind = 2;
+    private const byte RaisedBridgeKind = 4;
 
     private static readonly UTF8Encoding s_utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -94,9 +95,9 @@ internal static class MapCollisionReader
         ImmutableArray<CollisionCell> cells = ReadCells(new PayloadReader(ReadSection(stream, "CELL"u8, name, "cell"), name, "cell"));
         ImmutableArray<CollisionBody> bodies = ReadBodies(new PayloadReader(ReadSection(stream, "BODY"u8, name, "body"), name, "body"));
         ImmutableArray<BodyPlacement> placements = ReadPlacements(new PayloadReader(ReadSection(stream, "PLAC"u8, name, "placement"), name, "placement"), bodies.Length, cells.Length);
-        FrozenSet<int> openLeaves = ReadOpenLeaves(new PayloadReader(ReadSection(stream, "DOOR"u8, name, "door part"), name, "door part"), placements.Length);
+        FrozenSet<int> movedParts = ReadMovedParts(new PayloadReader(ReadSection(stream, "DOOR"u8, name, "door part"), name, "door part"), placements.Length);
         ImmutableArray<HeightFieldTile> tiles = ReadHeightFields(new PayloadReader(ReadSection(stream, "HFLD"u8, name, "height-field"), name, "height-field"), cells.Length);
-        return new CollisionMap(gameBuildId, map, cells, bodies, placements, openLeaves, tiles);
+        return new CollisionMap(gameBuildId, map, cells, bodies, placements, movedParts, tiles);
     }
 
     private static void ReadExactly(Stream stream, Span<byte> buffer, string name, string part)
@@ -280,29 +281,29 @@ internal static class MapCollisionReader
         return ImmutableCollectionsMarshal.AsImmutableArray(placements);
     }
 
-    // Per door part: placement, name of the door's actor (read past), kind of part.
-    private static FrozenSet<int> ReadOpenLeaves(PayloadReader reader, int placementCount)
+    // Per door part: placement, name of the door's or bridge's actor (read past), kind of part.
+    private static FrozenSet<int> ReadMovedParts(PayloadReader reader, int placementCount)
     {
-        List<int> openLeaves = [];
+        List<int> movedParts = [];
         int parts = reader.ReadCount(10);
         for (int part = 0; part < parts; part++)
         {
             int placement = reader.ReadInt32();
             reader.ReadString();
             byte kind = reader.ReadByte();
-            if ((uint)placement >= (uint)placementCount || kind > OpenLeafKind)
+            if ((uint)placement >= (uint)placementCount || kind > RaisedBridgeKind)
             {
                 throw reader.Malformed($"door part {part} refers to placement {placement} of {placementCount} or is of the unknown kind {kind}");
             }
 
-            if (kind == OpenLeafKind)
+            if (kind is OpenLeafKind or RaisedBridgeKind)
             {
-                openLeaves.Add(placement);
+                movedParts.Add(placement);
             }
         }
 
         reader.ExpectEnd();
-        return openLeaves.ToFrozenSet();
+        return movedParts.ToFrozenSet();
     }
 
     // Per tile: cell, origin (doubles), spacings and height scale, sample counts, int16 heights, the surface type palette

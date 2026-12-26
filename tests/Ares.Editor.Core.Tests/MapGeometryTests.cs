@@ -28,7 +28,7 @@ public sealed class MapGeometryTests
         Assert.Equal(5, map.Placements.Length);
         Assert.Equal(new WorldVector(1000, 2000, 300), map.Placements[0].Translation);
         Assert.Equal(1, map.Placements[1].CellIndex);
-        Assert.Equal([4], map.OpenLeaves);
+        Assert.Equal([4], map.MovedParts);
         HeightFieldTile tile = Assert.Single(map.HeightFields);
         Assert.Equal((5, 5, 100f), (tile.CountX, tile.CountY, tile.SpacingX));
         Assert.Equal(HeightFieldCellFlags.LowYTriangleHole, tile.CellFlags[0]);
@@ -37,13 +37,20 @@ public sealed class MapGeometryTests
     }
 
     [Fact]
+    public void A_bridge_that_moves_is_drawn_flat()
+    {
+        Assert.Empty(Read(SyntheticCollision.Bytes(secondPartKind: 3)).MovedParts);
+        Assert.Equal([4], Read(SyntheticCollision.Bytes(secondPartKind: 4)).MovedParts);
+    }
+
+    [Fact]
     public void The_reader_refuses_other_versions_and_broken_files()
     {
         EditorDataException version = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(version: 3)));
         Assert.Contains("version 3", version.Message, StringComparison.Ordinal);
 
-        EditorDataException kind = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(openLeafKind: 3)));
-        Assert.Contains("unknown kind 3", kind.Message, StringComparison.Ordinal);
+        EditorDataException kind = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(secondPartKind: 5)));
+        Assert.Contains("unknown kind 5", kind.Message, StringComparison.Ordinal);
 
         byte[] bytes = SyntheticCollision.Bytes();
         Assert.Throws<EditorDataException>(() => Read(bytes[..^5]));

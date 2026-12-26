@@ -13,7 +13,7 @@ points on the map and edits the server's loot rules.
   inside them get loot) and draws them on request; opening one shows its caps and how many sockets each covers, and the
   container and loose item socket inspectors list the limiters that cap the selected socket. The 3D
   view draws the map under the containers from the map's collision file (`maps/<map>/<map>.collision`, ARES's `ARESCOLL` format, version 4; the editor
-  reads it as `Ares.Common.Maps.MapCollisionFile` writes it), with the doors closed. Without that file the view shows only
+  reads it as `Ares.Common.Maps.MapCollisionFile` writes it), with the doors closed and the bridges flat. Without that file the view shows only
   the containers.
 - **Estimates contents.** The container and loose item socket inspectors show what the selection holds when it spawns:
   the pool or rule it draws from, the number of stacks, and each tier, pool entry or extra stack with its items and

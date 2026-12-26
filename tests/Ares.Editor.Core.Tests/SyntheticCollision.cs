@@ -20,8 +20,8 @@ internal static class SyntheticCollision
 
     /// <summary>The file's bytes.</summary>
     /// <param name="version">The format version to write in the header.</param>
-    /// <param name="openLeafKind">The kind written for the open leaf (2 in a valid file).</param>
-    public static byte[] Bytes(int version = 4, byte openLeafKind = 2)
+    /// <param name="secondPartKind">The kind written for the second door part: 2 for an open leaf, 3 for a flat bridge, 4 for a raised one.</param>
+    public static byte[] Bytes(int version = 4, byte secondPartKind = 2)
     {
         using MemoryStream stream = new();
         using BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true);
@@ -32,7 +32,7 @@ internal static class SyntheticCollision
         Section(writer, "CELL", Cells);
         Section(writer, "BODY", Bodies);
         Section(writer, "PLAC", Placements);
-        Section(writer, "DOOR", parts => DoorParts(parts, openLeafKind));
+        Section(writer, "DOOR", parts => DoorParts(parts, secondPartKind));
         Section(writer, "HFLD", HeightFields);
         writer.Flush();
         return stream.ToArray();
@@ -147,7 +147,7 @@ internal static class SyntheticCollision
 
     // Per part: placement, name of the door's actor, kind. The first box is the leaf of a closed door, the second the
     // same leaf once the door is open.
-    private static void DoorParts(BinaryWriter writer, byte openLeafKind)
+    private static void DoorParts(BinaryWriter writer, byte secondPartKind)
     {
         writer.Write(2);
         writer.Write(0);
@@ -155,7 +155,7 @@ internal static class SyntheticCollision
         writer.Write((byte)1);
         writer.Write(4);
         WriteString(writer, "Door");
-        writer.Write(openLeafKind);
+        writer.Write(secondPartKind);
     }
 
     private static void Placement(BinaryWriter writer, int body, int cell, uint channels, double x, double y, double z, float scale)

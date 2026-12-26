@@ -15,9 +15,10 @@ namespace Ares.Editor.Core.Geometry;
 /// <param name="Cells">The streaming cells.</param>
 /// <param name="Bodies">The collision bodies, each in its own local space.</param>
 /// <param name="Placements">The bodies placed in the world.</param>
-/// <param name="OpenLeaves">
-/// The placements that are a door's moving part where it is once the door is open. The file holds such a part twice; its
-/// place while the door is closed is another placement.
+/// <param name="MovedParts">
+/// The placements that are a moving part at its other place: a door's leaf where it is once the door is open, or a bridge
+/// that stands upright. The file holds such a part twice; its place in a closed door, or as a flat bridge, is another
+/// placement.
 /// </param>
 /// <param name="HeightFields">The landscape tiles.</param>
 internal sealed record CollisionMap(
@@ -26,7 +27,7 @@ internal sealed record CollisionMap(
     ImmutableArray<CollisionCell> Cells,
     ImmutableArray<CollisionBody> Bodies,
     ImmutableArray<BodyPlacement> Placements,
-    FrozenSet<int> OpenLeaves,
+    FrozenSet<int> MovedParts,
     ImmutableArray<HeightFieldTile> HeightFields);
 
 /// <summary>A streaming cell, which owns placements and height-field tiles (server <c>MapCell</c>).</summary>
