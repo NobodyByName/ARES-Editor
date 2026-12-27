@@ -20,7 +20,7 @@ internal static class SyntheticCollision
 
     /// <summary>The file's bytes.</summary>
     /// <param name="version">The format version to write in the header.</param>
-    /// <param name="secondPartKind">The kind written for the second door part: 2 for an open leaf, 3 for a flat bridge, 4 for a raised one.</param>
+    /// <param name="secondPartKind">The kind written for the second door part: 2 for an open leaf, 3 for a flat bridge, 4 for a raised one, 5 for a whole ice wall, 6 for half of one.</param>
     public static byte[] Bytes(int version = 4, byte secondPartKind = 2)
     {
         using MemoryStream stream = new();

@@ -30,9 +30,11 @@ internal static class MapCollisionReader
     private const int MaximumNameLength = 4096;
     private const int CellFlagMask = 0b111;
 
-    // The kinds of door part (server DoorPartKind): barricade 0, closed leaf 1, open leaf 2, flat bridge 3, raised bridge 4.
+    // The kinds of door part (server DoorPartKind): barricade 0, closed leaf 1, open leaf 2, flat bridge 3, raised bridge 4,
+    // whole ice wall 5, half ice wall 6.
     private const byte OpenLeafKind = 2;
     private const byte RaisedBridgeKind = 4;
+    private const byte HalfIceWallKind = 6;
 
     private static readonly UTF8Encoding s_utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -281,7 +283,7 @@ internal static class MapCollisionReader
         return ImmutableCollectionsMarshal.AsImmutableArray(placements);
     }
 
-    // Per door part: placement, name of the door's or bridge's actor (read past), kind of part.
+    // Per door part: placement, name of the door's, bridge's or ice wall's actor (read past), kind of part.
     private static FrozenSet<int> ReadMovedParts(PayloadReader reader, int placementCount)
     {
         List<int> movedParts = [];
@@ -291,12 +293,12 @@ internal static class MapCollisionReader
             int placement = reader.ReadInt32();
             reader.ReadString();
             byte kind = reader.ReadByte();
-            if ((uint)placement >= (uint)placementCount || kind > RaisedBridgeKind)
+            if ((uint)placement >= (uint)placementCount || kind > HalfIceWallKind)
             {
                 throw reader.Malformed($"door part {part} refers to placement {placement} of {placementCount} or is of the unknown kind {kind}");
             }
 
-            if (kind is OpenLeafKind or RaisedBridgeKind)
+            if (kind is OpenLeafKind or RaisedBridgeKind or HalfIceWallKind)
             {
                 movedParts.Add(placement);
             }

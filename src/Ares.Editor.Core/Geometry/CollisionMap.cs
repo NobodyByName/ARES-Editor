@@ -16,9 +16,9 @@ namespace Ares.Editor.Core.Geometry;
 /// <param name="Bodies">The collision bodies, each in its own local space.</param>
 /// <param name="Placements">The bodies placed in the world.</param>
 /// <param name="MovedParts">
-/// The placements that are a moving part at its other place: a door's leaf where it is once the door is open, or a bridge
-/// that stands upright. The file holds such a part twice; its place in a closed door, or as a flat bridge, is another
-/// placement.
+/// The placements that are a moving part at its other place: a door's leaf where it is once the door is open, a bridge
+/// that stands upright, or what blocks of an ice wall once it is damaged. The file holds such a part twice; its place in a
+/// closed door, as a flat bridge or in a whole wall is another placement.
 /// </param>
 /// <param name="HeightFields">The landscape tiles.</param>
 internal sealed record CollisionMap(
