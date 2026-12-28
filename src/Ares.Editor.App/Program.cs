@@ -13,6 +13,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (!WebRuntimeCheck.Passes())
+        {
+            Environment.ExitCode = 1;
+            return;
+        }
+
         // The window's files are wwwroot (Photino.Blazor's default) plus the map geometry chunks, served under the same
         // app:// origin so the page can fetch() them as binary.
         using PhysicalFileProvider wwwroot = new(Path.Combine(AppContext.BaseDirectory, "wwwroot"));
@@ -33,7 +39,8 @@ internal static class Program
         // surface as exceptions.
         app.MainWindow
             .SetLogVerbosity(0)
-            .SetTitle("ARES-Editor")
+            .SetTitle($"ARES-Editor {EditorVersion.Label}")
+            .SetIconFile(Path.Combine(AppContext.BaseDirectory, "wwwroot", "img", OperatingSystem.IsWindows() ? "ares.ico" : "ares-icon.png"))
             .SetSize(1280, 800)
             .SetMinSize(1024, 640)
             .Center();

@@ -69,12 +69,28 @@
 - An [ARES-Server](https://github.com/NobodyByName/ARES-Server) install: the folder ARES-Host runs in, with its
   `content/` folder.
 - That server's game data, [extracted with ARES-GameDataExtract](https://github.com/NobodyByName/ARES-Server/blob/main/docs/game-data.md#game-data).
-- Linux: WebKitGTK 4.1 (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`).
-- Windows: the Microsoft Edge WebView2 Runtime (included in current Windows 10 and 11).
+- Linux: WebKitGTK 4.1 (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`). If it is missing, the editor says which package to
+  install.
+- Windows: the Microsoft Edge WebView2 Runtime (included in current Windows 10 and 11). If it is missing, the editor
+  offers the download page.
+
+### Download
+
+Get the latest build from [Releases](https://github.com/NobodyByName/ARES-Editor/releases). Every build is a
+pre-release for now. What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
+
+- Linux: `ARES-Editor-x86_64.AppImage` (make it executable and run it), or the `linux-x64.tar.gz`
+  (extract and run `ARES-Editor`).
+- Windows: extract the `win-x64.zip` and run `ARES-Editor.exe`.
+
+The editor does not update itself; download a new version the same way.
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt` and has a GitHub build attestation
+(`gh attestation verify <file> --repo NobodyByName/ARES-Editor`).
 
 ### Edit your server
 
-1. Run the editor ([Build from source](#build-from-source)).
+1. Run the editor ([Download](#download), or [Build from source](#build-from-source)).
 2. **Open server…** and pick the folder ARES-Host runs in. The editor finds the content, your changes and the game data
    the way ARES-Host does; **Folders…** sets them by hand.
 3. Change what you like, then **Save**.
@@ -159,7 +175,7 @@ the base) or `%APPDATA%\ARES-Editor` on Windows.
 </details>
 
 <details>
-<summary><b>Project layout</b></summary>
+<summary><b>Project layout and versions</b></summary>
 
 | Path | What it is |
 | --- | --- |
@@ -167,8 +183,13 @@ the base) or `%APPDATA%\ARES-Editor` on Windows.
 | `src/Ares.Editor.App` | Photino.Blazor desktop UI with a three.js map (`ARES-Editor` executable) |
 | `tests/Ares.Editor.Core.Tests` | Unit tests |
 | `tools/build-field-guide.mjs` | Writes the hints on fields again from ARES-Server's docs |
+| `tools/Ares.Editor.Release` | Release helper: the reproducible Windows zip |
 
 ARES-Editor shares no code with ARES-Server; it depends on it only through its file formats.
+
+Versions are release dates with a counter, `YYYYMMDDNN` (for example `2026110201`), and show in the window's title.
+Every push to `main` is a release: the release workflow picks the next version and tags it, and builds from source show
+`dev`. `tools/package.sh` makes the release packages.
 
 </details>
 

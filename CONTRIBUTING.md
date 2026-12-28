@@ -28,7 +28,10 @@ every rule below applies to both. Read the [README](README.md) first.
 1. For larger changes, open an issue first to agree on the approach.
 2. Fork the repository and work on a branch with focused commits.
 3. Run the checks below; all of them must pass.
-4. Open a pull request that says what changed and how you tested it, with a screenshot when it changes what people see.
+4. If operators will notice the change, add a line for it under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
+   (`### Added`, `### Changed` or `### Fixed`), written for operators rather than developers.
+5. Open a pull request against `dev` that says what changed and how you tested it, with a screenshot when it changes
+   what people see.
 
 ## Commit messages
 
@@ -75,6 +78,14 @@ Some tests read real data and are skipped without it: ARES-Server's `content/` n
 Code style is defined in `.editorconfig` (dotnet/runtime conventions; explicit types instead of `var`) and enforced at
 build time; warnings are errors. Fix the code instead of suppressing warnings. ReSharper's inspections, the ones Rider
 shows, must report nothing either, hints included.
+
+## Releases
+
+Every push to `main` is a pre-release. Its notes are the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md)
+(`tools/release-notes.sh` prints them), and a push with an empty section fails before anything is packaged. After a
+release, rename that section to the released version on `dev` and start a new empty `## Unreleased`. Linux packages
+are built on Linux and the Windows zip on Windows (`tools/package.sh` in Git Bash), each twice from two checkouts that
+must give identical packages.
 
 ## Reporting issues
 

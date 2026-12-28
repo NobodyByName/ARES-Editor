@@ -5,6 +5,8 @@
     <AssemblyName>ARES-Editor</AssemblyName>
     <Description>ARES-Editor edits an ARES server's content files and shows its loot containers.</Description>
     <RootNamespace>Ares.Editor.App</RootNamespace>
+    <ApplicationIcon>wwwroot/img/ares.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
