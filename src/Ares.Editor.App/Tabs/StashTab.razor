@@ -1,0 +1,67 @@
+@inherits TabBase
+@* The stash's sizes as a staircase, with what each step costs. *@
+<Scoped Session="Session" FileName="stash.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject[] definitions = [.. JsonEdit.Objects(root, "definitions")];
+        JsonObject shipped = (JsonObject)scope.File.Shipped;
+        (string Title, string Icon, StashEdit Stash)[] stashes = [("Stash", "📦", StashEdit.Main(root)), ("Bonus stash", "🎁", StashEdit.Bonus(root))];
+        double most = Math.Max(1, stashes.SelectMany(entry => entry.Stash.Sizes()).Max(StashEdit.Slots));
+    }
+    @foreach ((string title, string icon, StashEdit stash) in stashes)
+    {
+        IReadOnlyList<JsonObject> sizes = stash.Sizes();
+        int spare = stash.Spare();
+        <GroupCard Title="@title" Icon="@icon" Wide="true" Note="@Display.Count(sizes.Count, "size")">
+            <div class="stairs">
+                @for (int index = 0; index < sizes.Count; index++)
+                {
+                    JsonObject size = sizes[index];
+                    JsonObject config = JsonEdit.Group(size, "slotConfig")!;
+                    <div class="stair" @key="size">
+                        <span class="ladder-step">@(index + 1)</span>
+                        <span class="stair-size">
+                            <NumberInput Class="tile-input" Integer="true" Min="0" Label="Slots" Value="StashEdit.Slots(size)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, value ?? 0))" /> <span class="unit">slots</span>
+                        </span>
+                        <span class="bar" style="--share:@Looks.Css(StashEdit.Slots(size) / most * 100)%"></span>
+                        @if (index < sizes.Count - 1)
+                        {
+                            <span class="stair-cost" title="What the next size costs"><span class="hint">Next:</span><CostEditor Holder="@(JsonEdit.Group(size, "upgrade")!)" Most="1" /></span>
+                        }
+                        else
+                        {
+                            <span class="stair-cost">
+                                <span class="badge">🏁 Largest</span>
+                                @if (stash.CanRemoveLast(shipped))
+                                {
+                                    <button type="button" class="quiet remove" title="Remove this size. Accounts that already bought it stop loading" @onclick="() => scope.Edit(() => stash.RemoveLast(shipped))">🗑</button>
+                                }
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="note-line">
+                <button type="button" class="add-tile" disabled="@(spare == 0)" @onclick="() => scope.Edit(() => stash.Add())">＋ Bigger size</button>
+                <span class="hint" title="Each size needs a container the game knows. Prices set in ares-host.conf need one more entry too.">@(spare == 0 ? "The game has no more containers for this stash" : $"room for {spare} more")</span>
+            </div>
+        </GroupCard>
+    }
+    @foreach (JsonObject slot in definitions.Where(definition => JsonEdit.List(JsonEdit.Group(definition, "slotConfig"), Allowed)?.Count > 100))
+    {
+        <GroupCard @key="slot" Title="What the stash can hold" Icon="✅" Folded="true" Wide="true" Note="@Display.Count(JsonEdit.List(JsonEdit.Group(slot, "slotConfig"), Allowed)!.Count, "item")">
+            <IdBag Owner="@(JsonEdit.Group(slot, "slotConfig")!)" Name="@Allowed" />
+        </GroupCard>
+    }
+    <GroupCard Title="Behind the scenes" Icon="🧷" Folded="true" Wide="true" Help="How the stash is stored in accounts. Change it only if you know why.">
+        <JsonForm Node="root" Skip="@(["definitions"])" />
+        @foreach (JsonObject definition in definitions)
+        {
+            <SlotDefinition @key="definition" Definition="definition" />
+        }
+    </GroupCard>
+</Scoped>
+
+@code {
+    private const string Allowed = "allowedSlotAssetIds";
+}

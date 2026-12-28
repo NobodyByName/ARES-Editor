@@ -1,0 +1,82 @@
+@* One pool or adjustment of the loot tables: which containers it is for, and what they draw. *@
+<GroupCard Title="@(JsonEdit.Text(Pool, "name") ?? "Pool")" Icon="@Icon">
+    <Actions><ListTools List="List" Entry="Pool" Movable="true" /></Actions>
+    <ChildContent>
+        @foreach (string member in (string[])["tag", "tags", "classes"])
+        {
+            @if (Pool[member] is JsonArray places)
+            {
+                <div class="labelled"><span class="field-label">📍 @(member == "classes" ? "These containers" : "Containers tagged")</span><TextList List="places" Name="@member" /></div>
+            }
+            else if (JsonEdit.Text(Pool, member) is not null)
+            {
+                <div class="labelled"><span class="field-label">📍 Containers tagged</span><JsonField Node="Pool" Name="@member" Spec="@s_text" /></div>
+            }
+        }
+        @if (JsonEdit.Group(Pool, "stacks") is { } stacks)
+        {
+            <div class="labelled"><span class="field-label">🔢 Stacks</span><RangeInput Node="stacks" /></div>
+        }
+        @foreach ((string member, string title) in s_drops)
+        {
+            if (JsonEdit.List(Pool, member) is not { } drops)
+            {
+                continue;
+            }
+
+            <div class="labelled"><span class="field-label">@title</span><LootEntries List="drops" Kinds="true" Weighted="@(member == "entries")" /></div>
+        }
+        @if (JsonEdit.List(Pool, "weights") is { } weights)
+        {
+            <div class="labelled">
+                <span class="field-label">🎚️ More or less of</span>
+                @foreach (JsonObject weight in weights.OfType<JsonObject>())
+                {
+                    <div class="drop" @key="weight">
+                        @if (JsonEdit.Text(weight, "item") is { } item)
+                        {
+                            <ItemTile Thing="Scope.Names.Of(item)" />
+                        }
+                        else
+                        {
+                            <TagPicker Value="@(JsonEdit.Text(weight, "dropTag") ?? string.Empty)" ValueChanged="@(tag => Scope.Edit(() => JsonEdit.Set(weight, "dropTag", tag)))" />
+                        }
+                        <NumberField Spec="s_times" Value="@JsonEdit.Number(weight, "multiplier")" ValueChanged="@(value => Scope.Edit(() => JsonEdit.Set(weight, "multiplier", value)))" />
+                        <ListTools List="weights" Entry="weight" Copyable="false" />
+                    </div>
+                }
+                <TagPicker Label="Kind of item" ValueChanged="@(tag => Scope.Edit(() => weights.Add(new JsonObject { ["dropTag"] = tag, ["multiplier"] = JsonEdit.New(1) })))" />
+            </div>
+        }
+        <JsonForm Node="Pool" Path="Path" Skip="s_shown" Others="Siblings" Optional="true" />
+    </ChildContent>
+</GroupCard>
+
+@code {
+    private static readonly string[] s_shown = ["tag", "tags", "classes", "stacks", "entries", "only", "weights"];
+    private static readonly (string Member, string Title)[] s_drops = [("entries", "🎲 One of"), ("only", "🔒 Nothing but")];
+    private static readonly FieldSpec s_text = new("Tag", FieldKind.Text);
+    private static readonly FieldSpec s_times = new("Times", FieldKind.Number) { Unit = "×" };
+
+    /// <summary>The pool.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Pool { get; set; } = null!;
+
+    /// <summary>The list it is in.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The member names that lead to it.</summary>
+    [Parameter]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private IReadOnlyList<JsonObject> Siblings => [.. List.OfType<JsonObject>()];
+
+    private string Icon => (JsonEdit.Text(Pool, "tag") ?? (JsonEdit.List(Pool, "tags") is { Count: > 0 } tags ? tags[0]?.ToString() : null)) is { } tag ? Looks.TagIcon(tag) : "📦";
+}

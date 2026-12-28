@@ -9,6 +9,10 @@ namespace Ares.Editor.App.Editing;
 public static partial class AreaDisplay
 {
     private const string LocationPrefix = "ID_LOCATION_";
+    private const string AreaClass = "PioneerPointOfInterestVolume";
+
+    // How area names start, map by map.
+    private static readonly string[] s_mapNames = ["DAM", "BURIEDCITY", "SPACEPORT", "BLUEGATE", "MOUNTAINCOMPOUND", "STELLAMONTIS", "RIVENTIDES", "FROZENTRAIL", "PENDOLAPASS"];
 
     /// <summary>The colour of an area of a loot value (for <see cref="LootArea.Unknown"/>: everywhere else).</summary>
     /// <param name="value">The loot value.</param>
@@ -21,29 +25,59 @@ public static partial class AreaDisplay
         _ => "#6f7683",
     };
 
+    /// <summary>What the places of a loot value are called.</summary>
+    /// <param name="value">The loot value.</param>
+    /// <returns>The words.</returns>
+    public static string Title(LootArea value) => value switch
+    {
+        LootArea.High => "Hot spots",
+        LootArea.Medium => "Good places",
+        LootArea.Low => "Poor places",
+        _ => "Everywhere else",
+    };
+
+    /// <summary>An emoji for the places of a loot value.</summary>
+    /// <param name="value">The loot value.</param>
+    /// <returns>The emoji.</returns>
+    public static string Icon(LootArea value) => value switch
+    {
+        LootArea.High => "🔥",
+        LootArea.Medium => "💜",
+        LootArea.Low => "🪹",
+        _ => "🌍",
+    };
+
     /// <summary>
-    /// A readable name for an area: the words of its name's localization key without <c>ID_LOCATION_</c>, else its actor's
-    /// name in words without Unreal's instance number.
+    /// A readable name for an area: the words of its name's localization key without <c>ID_LOCATION_</c> and the map's
+    /// name, else its actor's name in words without Unreal's instance number.
     /// </summary>
     /// <param name="area">The area.</param>
     /// <returns>
-    /// The name, for example <c>Dam Watertreatment Main</c> for <c>ID_LOCATION_DAM_WATERTREATMENT_MAIN</c>, or
-    /// <c>Gate Control House</c> for an actor <c>GateControlHouse_121</c> without a key.
+    /// The name, for example <c>Watertreatment Main</c> for <c>ID_LOCATION_DAM_WATERTREATMENT_MAIN</c>,
+    /// <c>Gate Control House</c> for an actor <c>GateControlHouse_121</c> without a key, or <c>Unnamed place</c>.
     /// </returns>
     public static string Name(LootValueArea area)
     {
         ArgumentNullException.ThrowIfNull(area);
         if (area.Name is not { Length: > 0 } key)
         {
-            return Words(area.Actor);
+            return ActorName(area.Actor);
         }
 
         string words = key.StartsWith(LocationPrefix, StringComparison.OrdinalIgnoreCase) ? key[LocationPrefix.Length..] : key;
         string[] parts = words.Split('_', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length > 1 && s_mapNames.Contains(parts[0], StringComparer.OrdinalIgnoreCase))
+        {
+            parts = parts[1..];
+        }
+
         return parts.Length > 0
             ? string.Join(' ', parts.Select(part => char.ToUpperInvariant(part[0]) + part[1..].ToLowerInvariant()))
-            : Words(area.Actor);
+            : ActorName(area.Actor);
     }
+
+    // An actor that only carries its class's name says nothing about the place.
+    private static string ActorName(string actor) => actor.StartsWith(AreaClass, StringComparison.Ordinal) ? "Unnamed place" : Words(actor);
 
     /// <summary>An actor or object name in words, without Unreal's instance number.</summary>
     /// <param name="name">The name, for example <c>GateControlHouse_121</c>.</param>
@@ -61,7 +95,7 @@ public static partial class AreaDisplay
     public static string Multiplier(LootSpawnDocument spawn, LootArea value) => "×" + Display.Number(LootMatching.MultiplierOf(spawn, value));
 
     // The label the view shows over an area, for example "Generator Control Tower · High ×3.4".
-    private static string Label(LootValueArea area, LootSpawnDocument spawn) => $"{Name(area)} · {area.Value} {Multiplier(spawn, area.Value)}";
+    private static string Label(LootValueArea area, LootSpawnDocument spawn) => $"{Icon(area.Value)} {Name(area)} {Multiplier(spawn, area.Value)}";
 
     /// <summary>The areas of a map in list order: highest loot value first, then by name.</summary>
     /// <param name="map">The map.</param>
@@ -107,7 +141,7 @@ public static partial class AreaDisplay
         return [.. shapes.Select(hull => new HullDescriptor([.. hull.Vertices.SelectMany(vertex => new[] { vertex.X, vertex.Y, vertex.Z })], [.. hull.Triangles]))];
     }
 
-    [GeneratedRegex(@"_\d+$")]
+    [GeneratedRegex(@"(_UAID_[0-9A-F]+)?_\d+$")]
     private static partial Regex InstanceNumber();
 
     [GeneratedRegex("(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Za-z])")]

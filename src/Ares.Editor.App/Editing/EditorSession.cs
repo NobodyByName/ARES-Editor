@@ -1,5 +1,6 @@
 using Ares.Editor.Core;
 using Ares.Editor.Core.Content;
+using Ares.Editor.Core.Content.Files;
 using Ares.Editor.Core.GameData;
 using Ares.Editor.Core.Matching;
 using Ares.Editor.Core.Paths;
@@ -101,11 +102,14 @@ public sealed class EditorSession
     /// <summary>Whether the view highlights the selected rule's containers (else the selected tag's), whichever was picked last.</summary>
     public bool HighlightsRule { get; private set; }
 
+    /// <summary>Which selection was picked last; the inspector shows that one.</summary>
+    public InspectorSubject Subject { get; private set; }
+
     /// <summary>How the view colours containers.</summary>
     public ColorMode ColorMode { get; private set; } = ColorMode.SpawnChance;
 
-    /// <summary>Whether the documents have edits that are not saved.</summary>
-    public bool IsDirty { get; private set; }
+    /// <summary>Whether a content file has edits that are not saved.</summary>
+    public bool IsDirty => Workspace?.Library.Dirty.Any() == true;
 
     /// <summary>The last error to show the operator (a folder or file that cannot be read or written), or null.</summary>
     public string? Error { get; private set; }
@@ -196,11 +200,17 @@ public sealed class EditorSession
     /// <summary>Opens a content folder and a game data folder given directly, and remembers them; errors are shown, not thrown.</summary>
     /// <param name="contentDirectory">The content folder.</param>
     /// <param name="gameDataDirectory">The game data folder.</param>
+    /// <param name="changesDirectory">The changes folder, or null to find it from the other two.</param>
     /// <returns>A task that completes once the server is open or the error is shown.</returns>
-    public Task OpenDirectoriesAsync(string contentDirectory, string gameDataDirectory)
+    public Task OpenDirectoriesAsync(string contentDirectory, string gameDataDirectory, string? changesDirectory)
     {
-        ServerLocation location = ServerLocation.FromDirectories(contentDirectory, gameDataDirectory);
-        return OpenAsync(location, new EditorSettings { ContentDirectory = location.ContentDirectory, GameDataDirectory = location.GameDataDirectory });
+        ServerLocation location = ServerLocation.FromDirectories(contentDirectory, gameDataDirectory, changesDirectory);
+        return OpenAsync(location, new EditorSettings
+        {
+            ContentDirectory = location.ContentDirectory,
+            GameDataDirectory = location.GameDataDirectory,
+            ChangesDirectory = string.IsNullOrWhiteSpace(changesDirectory) ? null : location.ChangesDirectory,
+        });
     }
 
     /// <summary>The settings file's contents, or empty settings when there is none or it cannot be read.</summary>
@@ -236,7 +246,7 @@ public sealed class EditorSession
     /// <returns>A task that completes once the files are read or the error is shown.</returns>
     public Task ReloadAsync() => Workspace is null ? Task.CompletedTask : OpenAsync(Workspace.Location, null);
 
-    /// <summary>Saves the three content files.</summary>
+    /// <summary>Saves the content files with unsaved edits.</summary>
     public void Save()
     {
         if (Workspace is null)
@@ -246,11 +256,19 @@ public sealed class EditorSession
 
         try
         {
-            Workspace.SaveAll();
-            IsDirty = false;
+            LootRulesDocument rules = Workspace.Rules;
+            int written = Workspace.SaveAll();
             Error = null;
-            Notice = $"Saved at {DateTime.Now:HH:mm:ss}";
-            Raise(EditorChanges.Status);
+            Notice = $"Saved {Display.Count(written, "file")} to {Path.GetFileName(Workspace.Location.ChangesDirectory)} at {DateTime.Now:HH:mm:ss}";
+            if (!ReferenceEquals(rules, Workspace.Rules))
+            {
+                // Saving put entries in the order the server has them, so the loot views are new.
+                SelectedRule = null;
+                HighlightsRule = false;
+                Recompute();
+            }
+
+            Raise(EditorChanges.Status | EditorChanges.Content);
         }
         catch (EditorDataException error)
         {
@@ -280,11 +298,12 @@ public sealed class EditorSession
     public void SelectContainer(int index)
     {
         int selected = Map is not null && index >= 0 && index < Map.Containers.Count ? index : -1;
-        if (selected == SelectedIndex && SelectedLooseIndex < 0)
+        if (selected == SelectedIndex && SelectedLooseIndex < 0 && (selected < 0 || Subject == InspectorSubject.Place))
         {
             return;
         }
 
+        Subject = InspectorSubject.Place;
         SelectedIndex = selected;
         SelectedLooseIndex = -1;
         Raise(EditorChanges.Selection);
@@ -295,11 +314,12 @@ public sealed class EditorSession
     public void SelectLooseSocket(int index)
     {
         int selected = Map is not null && index >= 0 && index < Map.LooseItemSockets.Count ? index : -1;
-        if (selected == SelectedLooseIndex && SelectedIndex < 0)
+        if (selected == SelectedLooseIndex && SelectedIndex < 0 && (selected < 0 || Subject == InspectorSubject.Place))
         {
             return;
         }
 
+        Subject = InspectorSubject.Place;
         SelectedLooseIndex = selected;
         SelectedIndex = -1;
         Raise(EditorChanges.Selection);
@@ -350,6 +370,7 @@ public sealed class EditorSession
     {
         SelectedRule = rule;
         HighlightsRule = rule is not null;
+        Subject = InspectorSubject.Rule;
         Raise(EditorChanges.Selection);
     }
 
@@ -360,6 +381,15 @@ public sealed class EditorSession
         SelectedTag = tag;
         SelectedClass = null;
         HighlightsRule = tag is null && SelectedRule is not null;
+        Subject = InspectorSubject.Kind;
+        Raise(EditorChanges.Selection);
+    }
+
+    /// <summary>Shows another of the current selections in the inspector.</summary>
+    /// <param name="subject">Which.</param>
+    public void ShowSubject(InspectorSubject subject)
+    {
+        Subject = subject;
         Raise(EditorChanges.Selection);
     }
 
@@ -368,6 +398,7 @@ public sealed class EditorSession
     public void SelectClass(string? containerClass)
     {
         SelectedClass = containerClass;
+        Subject = InspectorSubject.Kind;
         Raise(EditorChanges.Selection);
     }
 
@@ -401,10 +432,37 @@ public sealed class EditorSession
             HighlightsRule = false;
         }
 
-        IsDirty = true;
+        Workspace?.TouchLoot();
         Notice = null;
         Recompute();
         Raise(EditorChanges.Content);
+    }
+
+    /// <summary>Call after changing a content file's values directly (not through the loot documents).</summary>
+    /// <param name="file">The file.</param>
+    public void ContentEdited(ContentFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        file.Touch();
+        AfterContentEdit(file);
+    }
+
+    /// <summary>Drops the unsaved edits of one content file.</summary>
+    /// <param name="file">The file.</param>
+    public void Revert(ContentFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        file.Revert();
+        AfterContentEdit(file);
+    }
+
+    /// <summary>Takes one content file back to the shipped version; the operator still has to save it.</summary>
+    /// <param name="file">The file.</param>
+    public void RestoreShipped(ContentFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        file.RestoreShipped();
+        AfterContentEdit(file);
     }
 
     /// <summary>Hides the error and the save note.</summary>
@@ -413,6 +471,31 @@ public sealed class EditorSession
         Error = null;
         Notice = null;
         Raise(EditorChanges.Status);
+    }
+
+    // The loot documents are views over the loot files, so they are read again when one changed beneath them.
+    private void AfterContentEdit(ContentFile file)
+    {
+        Notice = null;
+        Workspace?.Names.Refresh();
+        if (file.Name is LootRulesDocument.FileName or LootSpawnDocument.FileName or LootContentsDocument.FileName)
+        {
+            SelectedRule = null;
+            HighlightsRule = false;
+            try
+            {
+                Workspace?.RefreshLootViews();
+                Error = null;
+            }
+            catch (EditorDataException error)
+            {
+                Error = error.Message;
+            }
+
+            Recompute();
+        }
+
+        Raise(EditorChanges.Content);
     }
 
     private void ShowError(string message)
@@ -454,7 +537,6 @@ public sealed class EditorSession
                 SelectedTag = null;
             }
 
-            IsDirty = false;
             Error = null;
             Notice = null;
             Recompute();

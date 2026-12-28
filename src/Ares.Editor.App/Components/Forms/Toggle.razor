@@ -1,0 +1,28 @@
+@* An on/off switch. *@
+<button type="button" class="toggle @(Value ? "on" : null)" role="@Role" aria-checked="@(Value ? "true" : "false")" aria-label="@Label" @onclick="() => ValueChanged.InvokeAsync(!Value)">
+    <span class="knob"></span><span class="toggle-text">@(Value ? On : Off)</span>
+</button>
+
+@code {
+    private const string Role = "switch";
+
+    /// <summary>Whether it is on.</summary>
+    [Parameter]
+    public bool Value { get; set; }
+
+    /// <summary>Called with the new state.</summary>
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+
+    /// <summary>Accessible name.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>What it says when on.</summary>
+    [Parameter]
+    public string On { get; set; } = "Yes";
+
+    /// <summary>What it says when off.</summary>
+    [Parameter]
+    public string Off { get; set; } = "No";
+}

@@ -1,0 +1,108 @@
+@* One offer of a trader or an envoy. *@
+<TradeCard Title="@Title" Dimmed="@(!JsonEdit.Flag(Offer, "isVisible", true))">
+    <Badges>
+        @if (Limited is { } limited && JsonEdit.Number(limited, "maxAmount") is > 0 and var most)
+        {
+            <span class="badge" title="A player can buy this many before it refreshes">🛍️ @Looks.Number(most) @RefreshText</span>
+        }
+        @foreach (JsonObject required in JsonEdit.Objects(Offer, "requiredItems"))
+        {
+            <span class="badge" title="Only for players who have this">🔒 @Scope.Names.Of(JsonEdit.Id(required, "itemGameAssetId")).Name</span>
+        }
+    </Badges>
+    <Tools>
+        <button type="button" class="quiet" title="@(_open ? "Fewer options" : "Limits, visibility, order, unlock")" @onclick="() => _open = !_open">⚙️</button>
+        <ListTools List="List" Entry="Offer" Movable="true" Adapt="copy => JsonEdit.Set(copy, OfferId, OfferEdit.NewId(Scope.Session.Workspace!.Library))" />
+    </Tools>
+    <Gives><CostEditor Holder="Offer" /></Gives>
+    <Gets>
+        @if (JsonEdit.Group(Offer, "rewardPackage") is { } package)
+        {
+            <ItemBag Owner="package" Name="rewardedItems" Template="NewReward" Label="Reward" Required="true" />
+        }
+    </Gets>
+    <ChildContent>
+        @if (_open)
+        {
+            <div class="tiles">
+                <div class="field-tile"><span class="field-label">✏️ Title</span><JsonField Node="Offer" Name="title" Spec="@Describe("title", FieldKind.Text)" /></div>
+                <div class="field-tile"><span class="field-label">👀 Shown</span><JsonField Node="Offer" Name="isVisible" Spec="@Describe("isVisible", FieldKind.Toggle)" /></div>
+                <div class="field-tile"><span class="field-label">🔢 Order in the shop</span><JsonField Node="Offer" Name="orderIndex" Spec="@Describe("orderIndex", FieldKind.Number)" /></div>
+                @if (Limited is { } limits)
+                {
+                    <div class="field-tile">
+                        <span class="field-label">🛍️ Most per player</span>
+                        <NumberInput Class="tile-input" Integer="true" Min="0" Label="Most per player" Title="0 for no limit" Value="@JsonEdit.Number(limits, "maxAmount")" ValueChanged="value => SetLimit(limits, value ?? 0)" />
+                    </div>
+                    <div class="field-tile">
+                        <span class="field-label">🔄 Refreshes every</span>
+                        <NumberField Spec="@s_refresh" Value="@(JsonEdit.Number(limits, "refreshInterval") / 3600)" ValueChanged="@(hours => Scope.Edit(() => JsonEdit.Set(limits, "refreshInterval", Math.Round(hours * 3600))))" />
+                    </div>
+                }
+                <div class="field-tile wide">
+                    <span class="field-label">🔒 Needs</span>
+                    <ItemBag Owner="Offer" Name="requiredItems" IdKey="itemGameAssetId" NoAmount="true" Template="@(() => new JsonObject { ["itemGameAssetId"] = 0, ["amount"] = 1 })" Things="Unlocks" />
+                </div>
+            </div>
+        }
+    </ChildContent>
+</TradeCard>
+
+@code {
+    private const string OfferId = "offerId";
+    private const double Day = 86_400;
+
+    private static readonly FieldSpec s_refresh = new("Refreshes every", FieldKind.Number) { Unit = "h" };
+
+    private bool _open;
+
+    /// <summary>The offer.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Offer { get; set; } = null!;
+
+    /// <summary>The list it is in.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>What can be asked for as an unlock.</summary>
+    [Parameter]
+    public IReadOnlyList<GameThing> Unlocks { get; set; } = [];
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private string Title => JsonEdit.Text(Offer, "title") ?? "Offer";
+
+    private JsonObject? Limited => JsonEdit.Group(Offer, "limited");
+
+    private string RefreshText => JsonEdit.Number(Limited, "refreshInterval") switch
+    {
+        null or 0 => "in total",
+        Day => "a day",
+        Day * 7 => "a week",
+        { } seconds => $"per {Looks.Number(seconds / 3600)} h",
+    };
+
+    private static JsonObject NewReward()
+    {
+        JsonObject reward = OfferEdit.NewReward();
+        JsonEdit.Set(reward, "aliasInstanceId", Guid.NewGuid().ToString());
+        return reward;
+    }
+
+    private static FieldSpec Describe(string name, FieldKind kind) => new(FieldDescriber.Label(name), kind);
+
+    // A limit without a refresh would hold forever, so the first one refreshes daily.
+    private void SetLimit(JsonObject limits, double most) => Scope.Edit(() =>
+    {
+        if (most > 0 && JsonEdit.Number(limits, "maxAmount") == 0)
+        {
+            JsonEdit.Set(limits, "refreshInterval", Day);
+        }
+
+        JsonEdit.Set(limits, "maxAmount", most);
+    });
+}

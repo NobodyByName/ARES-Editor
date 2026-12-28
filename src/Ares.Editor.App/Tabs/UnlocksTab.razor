@@ -1,0 +1,56 @@
+@inherits TabBase
+@* The invisible items accounts get when they learn something. *@
+@foreach ((string file, string icon, string title) in s_files)
+{
+    <Scoped Session="Session" FileName="@file" Context="scope">
+        @{
+            JsonArray list = (JsonArray)scope.File.Root;
+            JsonObject[] found = [.. list.OfType<JsonObject>().Where(entry => OfferSearch.Matches(Names, entry, _query))];
+        }
+        @if (file == s_files[0].File)
+        {
+            <SearchBar @bind-Query="_query" Placeholder="Search unlocks…" />
+        }
+        <h3>@icon @title <span class="count">@found.Length</span></h3>
+        <div class="unlock-grid">
+            @foreach (JsonObject entry in found)
+            {
+                GameThing thing = Names.Of(JsonEdit.Id(entry, "gameAssetId"));
+                <button type="button" class="unlock @(ReferenceEquals(entry, _open) ? "on" : null)" title="@Users(thing.Id)" @key="entry" @onclick="() => _open = ReferenceEquals(entry, _open) ? null : entry">
+                    <span class="tile-icon">@(thing.Kind == ThingKind.Item ? Looks.Icon(thing) : icon)</span>
+                    <span>@thing.Name.Replace("Recipe: ", string.Empty, StringComparison.Ordinal)</span>
+                </button>
+                @if (ReferenceEquals(entry, _open))
+                {
+                    <div class="unlock-form">
+                        <JsonForm Node="entry" Skip="@(["groupIDs"])" />
+                        <ListTools List="list" Entry="entry" Adapt="Renew" />
+                    </div>
+                }
+            }
+        </div>
+    </Scoped>
+}
+
+@code {
+    private static readonly (string File, string Icon, string Title)[] s_files = [("recipe-unlocks.json", "📘", "Learned recipes"), ("unlock-items.json", "🔓", "Other unlocks")];
+
+    private string _query = string.Empty;
+    private JsonObject? _open;
+
+    private void Renew(JsonObject copy)
+    {
+        long id = OfferEdit.NewId(Session.Workspace!.Library);
+        JsonEdit.Set(copy, "gameAssetId", id);
+        JsonEdit.Set(copy, "baseGameAssetId", id);
+    }
+
+    private string Users(long id)
+    {
+        string[] recipes = [.. Entries("workshop-offers.json").SelectMany(seller => JsonEdit.Objects(seller, "offers").Where(offer => Needs(offer, "gameAssetId")).Select(offer => $"🔨 {JsonEdit.Text(offer, "title")} ({JsonEdit.Text(seller, "name")})"))
+            .Concat(Entries("trader-offers.json").Where(offer => Needs(offer, "itemGameAssetId")).Select(offer => $"🛒 {JsonEdit.Text(offer, "title")}")).Take(12)];
+        return recipes.Length == 0 ? "Nothing asks for it" : "Opens:\n" + string.Join('\n', recipes);
+
+        bool Needs(JsonObject offer, string key) => JsonEdit.Objects(offer, "requiredItems").Any(item => JsonEdit.Id(item, key) == id);
+    }
+}

@@ -1,0 +1,59 @@
+@* A number in the unit people think in: percent get a slider, the rest a box with the unit. *@
+@if (Spec.Kind == FieldKind.Percent && !Compact)
+{
+    <span class="slider">
+        <input type="range" min="@Spec.Min" max="@SliderMax" step="1" value="@Looks.Css(Shown ?? 0)" style="--fill:@Fill" aria-label="@Spec.Label" @onchange="OnSlideAsync" />
+        <NumberInput Class="tile-input" Label="@Spec.Label" Value="Shown" ValueChanged="SetAsync" />
+        <span class="unit">%</span>
+    </span>
+}
+else
+{
+    <span class="number-field">
+        <NumberInput Class="tile-input" Label="@Spec.Label" Value="Shown" ValueChanged="SetAsync" Integer="Integer" />
+        @if (Spec.Unit is not null)
+        {
+            <span class="unit">@Spec.Unit</span>
+        }
+    </span>
+}
+
+@code {
+    /// <summary>The file's number.</summary>
+    [Parameter]
+    public double? Value { get; set; }
+
+    /// <summary>Called with the file's new number.</summary>
+    [Parameter]
+    public EventCallback<double> ValueChanged { get; set; }
+
+    /// <summary>How to show it.</summary>
+    [Parameter]
+    [EditorRequired]
+    public FieldSpec Spec { get; set; } = null!;
+
+    /// <summary>Whether to leave the slider out.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Whether only whole numbers are allowed.</summary>
+    [Parameter]
+    public bool Integer { get; set; }
+
+    private double? Shown => Units.Shown(Value, Spec.Scale);
+
+    private double SliderMax => Math.Max((double)Spec.Max, Shown ?? 0);
+
+    private string Fill
+    {
+        get
+        {
+            double low = (double)Spec.Min;
+            return Looks.Css(Math.Clamp(((Shown ?? 0) - low) / Math.Max(1, SliderMax - low) * 100, 0, 100)) + "%";
+        }
+    }
+
+    private Task OnSlideAsync(ChangeEventArgs args) => Display.TryParse(args.Value as string, out double shown) ? SetAsync(shown) : Task.CompletedTask;
+
+    private Task SetAsync(double? shown) => ValueChanged.InvokeAsync(Units.Stored(shown ?? 0, Spec.Scale));
+}

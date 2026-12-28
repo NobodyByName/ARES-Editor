@@ -1,0 +1,104 @@
+@inherits TabBase
+@* A raider's loadout as the slots of the menu; each opens what fits in it. *@
+<Scoped Session="Session" FileName="loadout.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        Dictionary<long, JsonObject> definitions = JsonEdit.Objects(root, "definitions").ToDictionary(definition => JsonEdit.Id(definition, "gameAssetId"));
+        JsonObject branches = JsonEdit.Group(root, "branches") ?? [];
+    }
+    <div class="loadout">
+        @foreach (string branch in branches.Select(member => member.Key).Append(Frame))
+        {
+            long id = branch == Frame ? JsonEdit.Id(root, Frame) : JsonEdit.Id(branches, branch);
+            JsonObject[] chain = [.. ChainOf(definitions, id)];
+            (string icon, string name) = Look(branch);
+            <button type="button" class="slot @branch @(_branch == branch ? "on" : null)" @onclick="() => _branch = branch">
+                <span class="slot-icon">@icon</span><span>@name</span><span class="hint">@Fits(chain)</span>
+            </button>
+        }
+    </div>
+    @{
+        long open = _branch == Frame ? JsonEdit.Id(root, Frame) : JsonEdit.Id(branches, _branch);
+    }
+    <h3>@Look(_branch).Icon @Look(_branch).Name</h3>
+    @if (_branch == "safePockets" && JsonEdit.Group(File(Damage)?.Root, "downed") is { } downed)
+    {
+        <div class="field-tile on-death">
+            <span class="field-label">☠️ When the raider dies, what is in it</span>
+            <span class="choices" role="radiogroup" aria-label="What happens to the safe pocket on death">
+                <button type="button" class="@(JsonEdit.Flag(downed, KeepPocket) ? "on" : null)" @onclick="() => Edit(Damage, () => JsonEdit.Set(downed, KeepPocket, true))">🏠 Goes home to the stash</button>
+                <button type="button" class="@(JsonEdit.Flag(downed, KeepPocket) ? null : "on")" @onclick="() => Edit(Damage, () => JsonEdit.Set(downed, KeepPocket, false))">💀 Is lost like the rest</button>
+            </span>
+        </div>
+    }
+    <div class="cards" @key="_branch">
+        @foreach (JsonObject definition in ChainOf(definitions, open))
+        {
+            <SlotDefinition @key="definition" Definition="definition" Title="@TitleOf(definition)" Icon="@IconOf(definition)" Folded="false" />
+        }
+    </div>
+    <GroupCard Title="Behind the scenes" Icon="🧷" Folded="true" Wide="true" Help="How the loadout is stored in accounts. Change it only if you know why.">
+        <JsonForm Node="root" Skip="@(["definitions"])" />
+        @foreach (JsonObject definition in definitions.Values)
+        {
+            <SlotDefinition @key="definition" Definition="definition" />
+        }
+    </GroupCard>
+</Scoped>
+
+@code {
+    /// <summary>The setting of the safe pocket, which the server keeps with the damage settings.</summary>
+    public const string KeepPocket = "keepSafePocketOnDeath";
+
+    private const string Damage = "player-damage.json";
+    private const string Frame = "frameSlot";
+
+    private string _branch = "mainWeapon";
+
+    // A branch is a slot whose default is a container, whose places are slots in turn: follow them to what fits in the end.
+    private static IEnumerable<JsonObject> ChainOf(Dictionary<long, JsonObject> definitions, long id)
+    {
+        HashSet<long> seen = [];
+        while (seen.Add(id) && definitions.TryGetValue(id, out JsonObject? definition))
+        {
+            yield return definition;
+            JsonObject? config = JsonEdit.Group(definition, "slotConfig");
+            id = JsonEdit.Id(config, "slotAssetId") is var inner and not 0 ? inner
+                : JsonEdit.List(config, "allowedSlotAssetIds") is { Count: 1 } only ? (long)(JsonEdit.Number(only[0]) ?? 0) : 0;
+        }
+    }
+
+    private static string Fits(JsonObject[] chain)
+    {
+        double slots = chain.Select(definition => JsonEdit.Number(JsonEdit.Group(definition, "slotConfig"), "numberOfSlots")).FirstOrDefault(count => count is not null) ?? 1;
+        int items = chain.Max(definition => JsonEdit.List(JsonEdit.Group(definition, "slotConfig"), "allowedSlotAssetIds")?.Count ?? 0);
+        return items > 1 ? $"{Display.Count((int)slots, "slot")}, {items} items fit" : Display.Count((int)slots, "slot");
+    }
+
+    private static string TitleOf(JsonObject definition) => JsonEdit.Text(JsonEdit.Group(definition, "slotConfig"), "discriminator") switch
+    {
+        "arraySlot" => "Container",
+        "structuralSlot" => "Frame",
+        _ => JsonEdit.List(JsonEdit.Group(definition, "slotConfig"), "allowedSlotAssetIds")?.Count > 1 ? "What fits" : "Slot",
+    };
+
+    private static string IconOf(JsonObject definition) => TitleOf(definition) switch
+    {
+        "Container" => "🗃️",
+        "What fits" => "✅",
+        _ => "🔲",
+    };
+
+    private static (string Icon, string Name) Look(string branch) => branch switch
+    {
+        "backpack" => ("🎒", "Backpack"),
+        "quickUse" => ("⚡", "Quick use"),
+        "safePockets" => ("🔒", "Safe pocket"),
+        "mainWeapon" => ("🔫", "Main weapon"),
+        "secondaryWeapon" => ("🔫", "Second weapon"),
+        "shield" => ("🛡️", "Shield"),
+        "melee" => ("⛏️", "Melee"),
+        Frame => ("🧬", "Augment"),
+        _ => ("🔲", Words.OfMember(branch)),
+    };
+}

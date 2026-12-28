@@ -1,0 +1,100 @@
+@inherits TabBase
+@* The front page: every tab as a card, and a search over tabs and everything the content names. *@
+<SearchBar @bind-Query="_query" Placeholder="Find a tab, an item, an ARC, a quest…" />
+@if (_query.Trim().Length > 1)
+{
+    <h3>Tabs</h3>
+    <div class="overview-grid">
+        @foreach (StudioTab tab in StudioTabs.All.Where(tab => tab.Title.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase) || tab.Summary.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase)
+            || tab.Files.Any(file => file.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase))))
+        {
+            @Card(tab)
+        }
+    </div>
+    @if (Hits().ToArray() is { Length: > 0 } hits)
+    {
+        <h3>In the content</h3>
+        <div class="bag">
+            @foreach ((string icon, string name, string where, string key, string? target) in hits)
+            {
+                <button type="button" class="hit" @onclick="() => Navigator.Open(key, target)">@icon <strong>@name</strong> <span class="hint">@where</span></button>
+            }
+        </div>
+    }
+}
+else
+{
+    @foreach (IGrouping<string, StudioTab> group in StudioTabs.All.Where(tab => tab.Group.Length > 0).GroupBy(tab => tab.Group))
+    {
+        <h3>@group.Key</h3>
+        <div class="overview-grid">
+            @foreach (StudioTab tab in group)
+            {
+                @Card(tab)
+            }
+        </div>
+    }
+    @if (Session.Workspace!.Library.Files.Where(file => StudioTabs.Of(file.Name) is null).ToArray() is { Length: > 0 } others)
+    {
+        <h3>Other files</h3>
+        @foreach (ContentFile file in others)
+        {
+            <Scoped Session="Session" FileName="@file.Name" @key="file.Name">
+                <GroupCard Title="@file.Name" Icon="📄" Folded="true" Wide="true">
+                    @switch (file.Root)
+                    {
+                        case JsonObject node:
+                            <JsonForm Node="node" />
+                            break;
+                        case JsonArray list when list.All(entry => entry is JsonObject):
+                            <EntryList List="list" />
+                            break;
+                    }
+                </GroupCard>
+            </Scoped>
+        }
+    }
+}
+
+@code {
+    private string _query = string.Empty;
+
+    private RenderFragment Card(StudioTab tab) =>
+        @<button type="button" class="overview-card" @key="tab.Key" @onclick="() => Navigator.Open(tab.Key)">
+            <span class="overview-icon">@tab.Icon</span>
+            <strong>@tab.Title @if (Session.Workspace!.Library.Dirty.Any(file => tab.Edits(file.Name)))
+            {
+                <span class="dirty">●</span>
+            }</strong>
+            <span class="hint">@tab.Summary</span>
+        </button>;
+
+    private IEnumerable<(string Icon, string Name, string Where, string Key, string? Target)> Hits()
+    {
+        string query = _query.Trim();
+        foreach (ArcKind arc in ArcCatalog.All.Where(arc => arc.Name.Contains(query, StringComparison.OrdinalIgnoreCase) && File($"arcs/{arc.Key}.json") is not null))
+        {
+            yield return ("🤖", arc.Name, "Bestiary", "arcs", arc.Key);
+        }
+
+        foreach (JsonObject quest in Entries("quests.json").Where(quest => Names.Of(JsonEdit.Id(quest, "gameAssetId")).Name.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(12))
+        {
+            yield return ("📜", Names.Of(JsonEdit.Id(quest, "gameAssetId")).Name, "Quests", "quests", $"{JsonEdit.Id(quest, "gameAssetId")}");
+        }
+
+        foreach (string key in (string[])["trader-offers.json", "item-repairs.json", "item-upgrades.json", "item-recycling.json"])
+        {
+            int count = Entries(key).Count(entry => OfferSearch.Matches(Names, entry, query));
+            if (count > 0 && StudioTabs.Of(key) is { } tab)
+            {
+                yield return (tab.Icon, $"{count}×", $"in {tab.Title}", tab.Key, null);
+            }
+        }
+
+        int recipes = Entries("workshop-offers.json").SelectMany(seller => JsonEdit.Objects(seller, "offers")).Count(offer => OfferSearch.Matches(Names, offer, query));
+        if (recipes > 0)
+        {
+            yield return ("🔨", $"{recipes}×", "in Workshop recipes", "recipes", null);
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ares.Editor.Core.Content.Files;
 
 namespace Ares.Editor.Core.Content;
 
@@ -28,13 +29,25 @@ public sealed class LootRulesDocument : ContentDocument
     /// <exception cref="EditorDataException">The file is missing, unreadable or not a valid rules file.</exception>
     public static LootRulesDocument Load(string path) => Read(path, (node, full) => new LootRulesDocument(node, full));
 
+    /// <summary>The view of an open content file; both edit the same values.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="EditorDataException">The file is not a valid file of its kind.</exception>
+    public static LootRulesDocument From(ContentFile file) => View(file, (node, full) => new LootRulesDocument(node, full));
+
     /// <summary>Appends a new rule that sets nothing yet (the server refuses a rule that sets nothing).</summary>
-    /// <param name="name">The rule's name.</param>
+    /// <param name="name">The rule's name; it gets a number when another rule has it, because the server tells rules apart by name.</param>
     /// <returns>The rule.</returns>
     public LootRule AddRule(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Rules.Add(new LootRule(new JsonObject { ["name"] = name }));
+        string free = name;
+        for (int number = 2; Rules.Any(rule => rule.Name == free); number++)
+        {
+            free = $"{name} {number}";
+        }
+
+        return Rules.Add(new LootRule(new JsonObject { ["name"] = free }));
     }
 }
 

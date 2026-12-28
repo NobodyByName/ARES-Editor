@@ -1,0 +1,38 @@
+@* Picks a kind of item by its drop tag, from those the file already names. *@
+<ThingPicker Things="Tags" Class="@(Value is null ? null : "tile-button")" Label="@Label" Title="@Value" OnPick="thing => ValueChanged.InvokeAsync(thing.TechnicalName)">
+    <ChildContent>
+        @if (Value is null)
+        {
+            <span class="add-tile">＋ @Label</span>
+        }
+        else
+        {
+            <span class="tile kind"><span class="tile-icon">@Looks.TagIcon(Value)</span><span class="tile-name">@Name(Value)</span></span>
+        }
+    </ChildContent>
+</ThingPicker>
+
+@code {
+    private const string Prefix = "Item.Drop.";
+
+    /// <summary>The tag, or null for a button that adds one.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Called with the tag picked.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>What the button says without a tag.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Kind";
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private IEnumerable<GameThing> Tags => Scope.TextsOf("dropTag").Concat(Scope.TextsOf("excludedDropTags")).Concat(Scope.TextsOf("excludedTags")).Distinct(StringComparer.Ordinal)
+        .Select(tag => new GameThing(0, tag, $"{Looks.TagIcon(tag)} {Name(tag)}", ThingKind.Target));
+
+    private static string Name(string tag) => Words.OfTag(tag.StartsWith(Prefix + "Type.", StringComparison.Ordinal) ? tag[(Prefix + "Type.").Length..] : tag.StartsWith(Prefix, StringComparison.Ordinal) ? tag[Prefix.Length..] : tag);
+}

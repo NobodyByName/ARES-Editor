@@ -1,0 +1,51 @@
+@* What is given, an arrow, what is got. *@
+<article class="trade @(Dimmed ? "dimmed" : null)">
+    @if (Title is not null || Tools is not null)
+    {
+        <header>
+            <span class="trade-title">@Title</span>
+            @Badges
+            <span class="bar-gap"></span>
+            @Tools
+        </header>
+    }
+    <div class="trade-body">
+        <div class="trade-side">@Gives</div>
+        <span class="trade-arrow" aria-hidden="true">➜</span>
+        <div class="trade-side gets">@Gets</div>
+    </div>
+    @if (ChildContent is not null)
+    {
+        <div class="trade-foot">@ChildContent</div>
+    }
+</article>
+
+@code {
+    /// <summary>The title, or null.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>Whether to grey it out.</summary>
+    [Parameter]
+    public bool Dimmed { get; set; }
+
+    /// <summary>Small marks after the title.</summary>
+    [Parameter]
+    public RenderFragment? Badges { get; set; }
+
+    /// <summary>Buttons at the end of the title.</summary>
+    [Parameter]
+    public RenderFragment? Tools { get; set; }
+
+    /// <summary>What is given.</summary>
+    [Parameter]
+    public RenderFragment? Gives { get; set; }
+
+    /// <summary>What is got.</summary>
+    [Parameter]
+    public RenderFragment? Gets { get; set; }
+
+    /// <summary>What stands below.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

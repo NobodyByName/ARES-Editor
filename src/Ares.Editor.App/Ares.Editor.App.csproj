@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>ARES-Editor</AssemblyName>
-    <Description>ARES-Editor shows an ARES server's loot containers and edits its loot rules.</Description>
+    <Description>ARES-Editor edits an ARES server's content files and shows its loot containers.</Description>
     <RootNamespace>Ares.Editor.App</RootNamespace>
   </PropertyGroup>
 

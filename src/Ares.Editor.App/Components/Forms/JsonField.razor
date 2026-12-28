@@ -1,0 +1,86 @@
+@* One value of a content file with the control that suits it. *@
+@switch (Spec.Kind)
+{
+    case FieldKind.Toggle:
+        <Toggle Value="JsonEdit.Flag(Node, Name)" ValueChanged="on => Scope.Edit(() => JsonEdit.Set(Node, Name, on))" Label="@Spec.Label" />
+        break;
+    case FieldKind.Choice:
+        <span class="choices" role="radiogroup" aria-label="@Spec.Label">
+            @foreach (FieldOption option in Spec.Options)
+            {
+                <button type="button" role="radio" aria-checked="@(option.Value == Text ? "true" : "false")" class="@(option.Value == Text ? "on" : null)" title="@option.Label"
+                        @onclick="() => Scope.Edit(() => JsonEdit.Set(Node, Name, option.Value))">@option.Icon@(Compact && option.Value != Text ? null : $" {option.Label}")</button>
+            }
+        </span>
+        break;
+    case FieldKind.Item:
+        <ThingPicker Things="Scope.Names.Book.Items" Class="tile-button" OnPick="thing => Scope.Edit(() => JsonEdit.Set(Node, Name, thing.TechnicalName ?? string.Empty))">
+            <ItemTile Thing="Scope.Names.Of(Text ?? string.Empty)" />
+        </ThingPicker>
+        break;
+    case var _ when IsReference:
+        <ThingPicker Things="Scope.Names.Book.Items" Class="tile-button" OnPick="thing => Scope.Edit(() => JsonEdit.Set(Node, Name, thing.Id))">
+            <ItemTile Thing="Scope.Names.Of(JsonEdit.Id(Node, Name))" />
+        </ThingPicker>
+        break;
+    case var _ when Name == "dropTag":
+        <TagPicker Value="@Text" ValueChanged="tag => Scope.Edit(() => JsonEdit.Set(Node, Name, tag))" />
+        break;
+    case FieldKind.Text:
+        <input class="text-input" value="@Text" list="@(_suggestions.Count > 1 ? ListId : null)" spellcheck="false" aria-label="@Spec.Label" title="@Text"
+               @onfocus="Suggest" @onchange="args => Scope.Edit(() => JsonEdit.Set(Node, Name, args.Value as string ?? string.Empty))" />
+        @if (_suggestions.Count > 1)
+        {
+            <datalist id="@ListId">
+                @foreach (string text in _suggestions)
+                {
+                    <option value="@text"></option>
+                }
+            </datalist>
+        }
+        break;
+    default:
+        <NumberField Spec="Spec" Value="JsonEdit.Number(Node, Name)" ValueChanged="value => Scope.Edit(() => JsonEdit.Set(Node, Name, value))" Compact="Compact" />
+        break;
+}
+
+@code {
+    private IReadOnlyList<string> _suggestions = [];
+
+    /// <summary>The object the value is in.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>The value's member name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>How to show it.</summary>
+    [Parameter]
+    [EditorRequired]
+    public FieldSpec Spec { get; set; } = null!;
+
+    /// <summary>Whether to use the smallest control.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private string ListId { get; } = $"texts-{Guid.NewGuid():N}";
+
+    private string? Text => JsonEdit.Text(Node, Name);
+
+    private bool IsReference => Name.EndsWith("AssetId", StringComparison.Ordinal) || Name.EndsWith("AssetID", StringComparison.Ordinal);
+
+    private void Suggest()
+    {
+        if (_suggestions.Count == 0)
+        {
+            _suggestions = Scope.TextsOf(Name);
+        }
+    }
+}

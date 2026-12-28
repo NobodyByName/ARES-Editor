@@ -10,11 +10,9 @@ namespace Ares.Editor.App.Editing;
 /// </summary>
 public static partial class LimiterDisplay
 {
-    /// <summary>The colour of the limiters in the view and the lists, <c>#rrggbb</c>.</summary>
-    public const string Color = "#ffb020";
-
+    // The colour of the limiters in the view and the lists, #rrggbb.
+    private const string Color = "#ffb020";
     private const string NamePrefix = "LootPlacementLimiter";
-    private const string SocketPrefix = "Socket.";
 
     /// <summary>
     /// A readable name for a limiter: the words of its name after <c>LootPlacementLimiter</c>, with its actor's instance
@@ -49,15 +47,6 @@ public static partial class LimiterDisplay
     {
         ArgumentNullException.ThrowIfNull(limit);
         return limit.Unlimited ? "no cap" : $"max {limit.Limit}";
-    }
-
-    /// <summary>A tag without the <c>Socket.</c> every socket tag starts with, for narrow lists.</summary>
-    /// <param name="tag">The tag.</param>
-    /// <returns>For example <c>LootContainer.Electrical</c>.</returns>
-    public static string ShortTag(string tag)
-    {
-        ArgumentNullException.ThrowIfNull(tag);
-        return tag.StartsWith(SocketPrefix, StringComparison.OrdinalIgnoreCase) ? tag[SocketPrefix.Length..] : tag;
     }
 
     /// <summary>A limiter's shape and size in words.</summary>

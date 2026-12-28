@@ -1,0 +1,64 @@
+@* The buttons that move, copy and remove an entry of a list, and what the operator did to it. The server keeps the shipped
+   entries of a list with a key in their order and puts added ones last, so only added ones move there. *@
+@{
+    string? key = Scope.File.Lists.Key(List);
+    JsonNode? shipped = key is null ? null : Scope.File.ShippedOf(Entry);
+    int index = List.IndexOf(Entry);
+}
+<span class="list-tools">
+    @if (key is not null && shipped is null)
+    {
+        <span class="mine" title="You added this">✨ New</span>
+    }
+    else if (shipped is not null && !JsonNode.DeepEquals(shipped, Entry))
+    {
+        <button type="button" class="quiet mine" title="You changed this. Click to go back to the shipped version" @onclick="() => Scope.Edit(() => List[index] = shipped.DeepClone())">✎ Changed ↩</button>
+    }
+    @if (Movable && (key is null || shipped is null))
+    {
+        <button type="button" class="quiet" title="Move up" disabled="@(!MayStand(key, index - 1))" @onclick="() => Scope.Edit(() => JsonEdit.Move(List, index, -1))">↑</button>
+        <button type="button" class="quiet" title="Move down" disabled="@(!MayStand(key, index + 1))" @onclick="() => Scope.Edit(() => JsonEdit.Move(List, index, 1))">↓</button>
+    }
+    @if (Copyable)
+    {
+        <button type="button" class="quiet" title="Duplicate" @onclick="() => Duplicate(key)">⧉</button>
+    }
+    <button type="button" class="quiet remove" title="Remove" @onclick="() => Scope.Edit(() => List.Remove(Entry))">🗑</button>
+</span>
+
+@code {
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The entry.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Entry { get; set; } = null!;
+
+    /// <summary>Whether the entry can be moved.</summary>
+    [Parameter]
+    public bool Movable { get; set; }
+
+    /// <summary>Whether the entry can be copied.</summary>
+    [Parameter]
+    public bool Copyable { get; set; } = true;
+
+    /// <summary>Changes a copy so it can stand next to the original (a new id).</summary>
+    [Parameter]
+    public Action<JsonObject>? Adapt { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    // Whether an added entry can take a place: any in a plain list, only that of another added one in a list with a key.
+    private bool MayStand(string? key, int index) => index >= 0 && index < List.Count && (key is null || Scope.File.ShippedOf(List[index]!) is null);
+
+    private void Duplicate(string? key)
+    {
+        JsonObject copy = Scope.CopyOf(List, Entry, Adapt);
+        Scope.Edit(() => List.Insert(key is null ? List.IndexOf(Entry) + 1 : List.Count, copy));
+    }
+}

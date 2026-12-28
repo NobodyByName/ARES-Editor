@@ -1,0 +1,71 @@
+@* Adds an entry to a group whose members are named by items, tags, maps or free text. *@
+@if (Keys == EntryKeys.Items)
+{
+    <ThingPicker Things="Scope.Names.Book.Items.Where(item => item.TechnicalName is not null && !Node.ContainsKey(item.TechnicalName))" Label="Add item" OnPick="thing => Add(thing.TechnicalName)" />
+}
+else
+{
+    <span class="add-entry">
+        <input class="text-input" @bind="_name" @bind:event="oninput" list="@ListId" placeholder="@Hint" spellcheck="false" aria-label="@Hint" @onkeydown="OnKeyDown" />
+        <datalist id="@ListId">
+            @foreach ((string value, string label) in Known)
+            {
+                <option value="@value">@label</option>
+            }
+        </datalist>
+        <button type="button" disabled="@(_name.Trim().Length == 0 || Node.ContainsKey(_name.Trim()))" @onclick="() => Add(_name.Trim())">＋</button>
+    </span>
+}
+
+@code {
+    private string _name = string.Empty;
+
+    /// <summary>The group.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>What its members' names stand for.</summary>
+    [Parameter]
+    public EntryKeys Keys { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private string ListId { get; } = $"names-{Guid.NewGuid():N}";
+
+    private string Hint => Keys switch
+    {
+        EntryKeys.LootTags => "Add a loot tag…",
+        EntryKeys.Maps => "Add a map…",
+        _ => "Add a name…",
+    };
+
+    private IEnumerable<(string Value, string Label)> Known => Keys switch
+    {
+        EntryKeys.LootTags => Scope.Session.TagCounts.Keys.Where(tag => !Node.ContainsKey(tag)).Order(StringComparer.Ordinal).Select(tag => (tag, Words.OfTag(tag))),
+        EntryKeys.Maps => Scope.Names.Book.Maps.Where(map => !Node.ContainsKey(map.World)).Select(map => (map.World, map.Name)),
+        _ => [],
+    };
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            Add(_name.Trim());
+        }
+    }
+
+    private void Add(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || Node.ContainsKey(name))
+        {
+            return;
+        }
+
+        _name = string.Empty;
+        JsonNode value = Node.LastOrDefault().Value?.DeepClone() ?? JsonEdit.New(1);
+        Scope.Edit(() => Node[name] = value);
+    }
+}

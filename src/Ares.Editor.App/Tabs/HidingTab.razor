@@ -1,0 +1,40 @@
+@inherits TabBase
+@* How much each bush and tree hides, drawn to scale around a raider. *@
+<Scoped Session="Session" FileName="visibility-blockers.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject radii = JsonEdit.Group(root, "radii") ?? [];
+        double most = Math.Max(1, radii.Select(member => JsonEdit.Number(member.Value) ?? 0).Append(JsonEdit.Number(root, Default) ?? 0).Max());
+    }
+    <div class="plants">
+        @foreach (string name in radii.Select(member => member.Key).Prepend(Default).ToArray())
+        {
+            JsonObject owner = name == Default ? root : radii;
+            double radius = JsonEdit.Number(owner, name) ?? 0;
+            <article class="plant" @key="name">
+                <svg viewBox="-100 -100 200 200" role="img" aria-label="@Name(name)">
+                    <circle class="foliage" r="@Looks.Css(radius / most * 96)" />
+                    <path class="person-top" d="M-6 0 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M-11 4 q11 10 22 0" />
+                </svg>
+                <strong>@Icon(name) @Name(name)</strong>
+                <NumberField Spec="s_radius" Value="radius" ValueChanged="value => scope.Edit(() => JsonEdit.Set(owner, name, value))" />
+                @if (name != Default)
+                {
+                    <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => scope.Edit(() => radii.Remove(name))">✕</button>
+                }
+            </article>
+        }
+    </div>
+    <EntryAdder Node="radii" Keys="EntryKeys.Text" />
+</Scoped>
+
+@code {
+    private const string Default = "defaultRadius";
+
+    private static readonly FieldSpec s_radius = new("Hides within", FieldKind.Number) { Unit = "m", Scale = 0.01m };
+
+    private static string Name(string key) => key == Default ? "Any other plant" : key.StartsWith("Sphere.", StringComparison.Ordinal) ? $"{key["Sphere.".Length..]} bush volume" : Words.Of(key);
+
+    private static string Icon(string key) => key.Contains("Pine", StringComparison.Ordinal) || key.Contains("Cypress", StringComparison.Ordinal) ? "🌲" : key.Contains("Palm", StringComparison.Ordinal) ? "🌴"
+        : key.Contains("Tree", StringComparison.Ordinal) ? "🌳" : "🌿";
+}

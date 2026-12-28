@@ -1,0 +1,44 @@
+@inherits TabBase
+@* What each repair costs and how much it restores. *@
+<Scoped Session="Session" FileName="item-repairs.json" Context="scope">
+    @{
+        JsonArray list = (JsonArray)scope.File.Root;
+        JsonObject[] found = [.. list.OfType<JsonObject>().Where(entry => OfferSearch.Matches(Names, entry, _query)).OrderBy(entry => Names.Of(JsonEdit.Id(entry, "gameAssetId")).Name, StringComparer.OrdinalIgnoreCase)];
+    }
+    <SearchBar Query="@_query" QueryChanged="Search" Placeholder="Search items or materials…">
+        <span class="count">@Display.Count(found.Length, "repair")</span>
+        <ThingPicker Things="Repairable(list)" Class="primary" Label="Add repair" OnPick="thing => scope.Edit(() => list.Add(New(list, thing)))" />
+    </SearchBar>
+    <div class="trades">
+        @foreach (JsonObject entry in found.Take(_limit))
+        {
+            <TradeCard @key="entry">
+                <Gives><ItemBag Owner="entry" Name="cost" Label="Cost" Required="true" /></Gives>
+                <Gets>
+                    <ItemTile Thing="@Names.Of(JsonEdit.Id(entry, "gameAssetId"))" Class="big" />
+                    <NumberField Spec="@s_restores" Value="@JsonEdit.Number(entry, "durability")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(entry, "durability", value)))" />
+                    <ListTools List="list" Entry="entry" Copyable="false" />
+                </Gets>
+            </TradeCard>
+        }
+    </div>
+    <MoreButton Total="found.Length" @bind-Limit="_limit" />
+</Scoped>
+
+@code {
+    private static readonly FieldSpec s_restores = new("Durability restored", FieldKind.Percent) { Unit = "%", Scale = 100 };
+
+    private string _query = string.Empty;
+    private int _limit = MoreButton.Page;
+
+    // Items that wear and have no repair yet.
+    private IEnumerable<GameThing> Repairable(JsonArray list)
+    {
+        HashSet<long> known = [.. list.OfType<JsonObject>().Select(entry => JsonEdit.Id(entry, "gameAssetId"))];
+        return Names.Book.Items.Where(item => item.Category is 1 or 9 or 10 or 21 && !known.Contains(item.Id));
+    }
+
+    private static JsonObject New(JsonArray list, GameThing thing) => new() { ["gameAssetId"] = JsonEdit.New(thing.Id), ["cost"] = OfferSearch.ItemsLikeLast(list, "cost"), ["durability"] = JsonEdit.New(0.5) };
+
+    private void Search(string query) => (_query, _limit) = (query, MoreButton.Page);
+}

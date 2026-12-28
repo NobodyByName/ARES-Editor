@@ -1,0 +1,27 @@
+@* Values the game's client and the accounts rely on, folded away so nobody changes them by accident. *@
+<GroupCard Title="@Title" Icon="🧷" Folded="true" Wide="true" Help="Ids the game's client and saved accounts rely on. Change them only if you know why.">
+    <JsonForm Node="Node" Path="Path" Only="Names" Skip="Skip" />
+</GroupCard>
+
+@code {
+    /// <summary>The object.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>The member names that lead to it.</summary>
+    [Parameter]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>The members to show; all by default.</summary>
+    [Parameter]
+    public string[]? Names { get; set; }
+
+    /// <summary>Members shown elsewhere.</summary>
+    [Parameter]
+    public string[]? Skip { get; set; }
+
+    /// <summary>The card's title.</summary>
+    [Parameter]
+    public string Title { get; set; } = "Behind the scenes";
+}

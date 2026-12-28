@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ares.Editor.Core.Content.Files;
 using Ares.Editor.Core.GameData;
 
 namespace Ares.Editor.Core.Content;
@@ -133,6 +134,12 @@ public sealed class LootSpawnDocument : ContentDocument
     /// <returns>The document.</returns>
     /// <exception cref="EditorDataException">The file is missing, unreadable or not a valid spawn file.</exception>
     public static LootSpawnDocument Load(string path) => Read(path, (node, full) => new LootSpawnDocument(node, full));
+
+    /// <summary>The view of an open content file; both edit the same values.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="EditorDataException">The file is not a valid file of its kind.</exception>
+    public static LootSpawnDocument From(ContentFile file) => View(file, (node, full) => new LootSpawnDocument(node, full));
 }
 
 /// <summary>

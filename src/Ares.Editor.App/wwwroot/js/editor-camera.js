@@ -34,7 +34,10 @@ const SPEED_STEP_PER_100PX = 1.25;
 const SHIFT_FACTOR = 4;
 const MAX_DT = 0.1;                // seconds; a stalled frame never teleports the camera
 const OVERLAY_MS = 900;
-const HINT = 'RMB + WASD fly · QE down/up · Shift fast · RMB + wheel speed · MMB pan · Alt+LMB orbit · Alt+RMB dolly · wheel zoom · F frame';
+const CONTROLS = [
+    ['Wheel', 'Zoom'], ['Middle button', 'Move sideways'], ['Alt + left button', 'Turn around'],
+    ['Right button + WASD', 'Fly'], ['Q / E', 'Down / up'], ['Shift', 'Faster'], ['F', 'Show it all, or what is selected'],
+];
 
 const BUTTON_MASK = [1, 4, 2];     // PointerEvent.button -> PointerEvent.buttons bit
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
@@ -90,10 +93,19 @@ export class EditorCamera {
         this.hint = null;
         this.overlay = null;
         if (host) {
-            this.hint = document.createElement('div');
+            this.hint = document.createElement('details');
             this.hint.className = 'scene-controls-hint';
-            this.hint.textContent = HINT;
-            this.hint.style.cssText = box + 'bottom:38px;right:10px;max-width:calc(50% - 20px);text-align:right;';
+            const summary = document.createElement('summary');
+            summary.textContent = '🎮 Controls';
+            const keys = document.createElement('dl');
+            for (const [key, what] of CONTROLS) {
+                const term = document.createElement('dt');
+                term.textContent = key;
+                const text = document.createElement('dd');
+                text.textContent = what;
+                keys.append(term, text);
+            }
+            this.hint.append(summary, keys);
             this.overlay = document.createElement('div');
             this.overlay.className = 'scene-speed';
             this.overlay.style.cssText = box + 'left:50%;bottom:40px;transform:translateX(-50%);font-size:13px;'

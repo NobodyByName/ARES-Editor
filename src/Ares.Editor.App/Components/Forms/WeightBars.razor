@@ -1,0 +1,33 @@
+@* A list drawn from by weight, as bars that show each entry's share. *@
+@{
+    JsonObject[] entries = [.. List.OfType<JsonObject>()];
+    double total = Math.Max(1e-9, entries.Sum(entry => JsonEdit.Number(entry, "weight") ?? 0));
+}
+<div class="weight-bars">
+    @foreach (JsonObject entry in entries)
+    {
+        double share = (JsonEdit.Number(entry, "weight") ?? 0) / total * 100;
+        <div class="weight-bar" @key="entry">
+            <span>@LabelOf(entry)</span>
+            <span class="bar" style="--share:@Looks.Css(share)%"></span>
+            <span class="share-text">@Looks.Number(Math.Round(share, 1)) %</span>
+            <NumberInput Class="tile-input small" Min="0" Label="Weight" Title="Weight" Value="@JsonEdit.Number(entry, "weight")" ValueChanged="@(value => Scope.Edit(() => JsonEdit.Set(entry, "weight", value ?? 0)))" />
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The list; each entry has a <c>weight</c>.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>What to call an entry.</summary>
+    [Parameter]
+    [EditorRequired]
+    public Func<JsonObject, string> LabelOf { get; set; } = null!;
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+}

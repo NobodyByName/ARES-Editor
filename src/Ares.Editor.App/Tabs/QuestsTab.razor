@@ -1,0 +1,163 @@
+@inherits TabBase
+@* The quests by trader; one opens as a page with its words, goals, rewards and place in the chain. *@
+<Scoped Session="Session" FileName="@Quests" Context="scope">
+    @{
+        JsonObject[] quests = [.. ((JsonArray)scope.File.Root).OfType<JsonObject>()];
+        JsonObject? open = quests.FirstOrDefault(quest => IdOf(quest) == _quest) ?? quests.FirstOrDefault();
+    }
+    <div class="side-layout">
+        <nav class="side-list quests" aria-label="Quests">
+            <SearchBar @bind-Query="_query" Placeholder="Search quests…" />
+            @foreach (IGrouping<long, JsonObject> giver in quests.GroupBy(quest => JsonEdit.Id(quest, Owner)))
+            {
+                Trader? trader = ContentNames.Traders.FirstOrDefault(person => person.Id == giver.Key);
+                JsonObject[] found = [.. giver.Where(quest => TitleOf(quest).Contains(_query, StringComparison.OrdinalIgnoreCase))];
+                @if (found.Length > 0)
+                {
+                    <details class="quest-group" open="@(_query.Length > 0 || (open is not null && JsonEdit.Id(open, Owner) == giver.Key))" style="--tint:@(trader?.Color ?? "#7d93a8")" @key="giver.Key">
+                        <summary>@(trader?.Icon ?? "🫥") @(trader?.Name ?? "Hidden") <span class="count">@found.Length</span></summary>
+                        @foreach (JsonObject quest in found)
+                        {
+                            <button type="button" class="quest-link @(quest == open ? "on" : null)" @key="quest" @onclick="() => _quest = IdOf(quest)">@TitleOf(quest)</button>
+                        }
+                    </details>
+                }
+            }
+        </nav>
+        @if (open is not null)
+        {
+            long id = IdOf(open);
+            JsonObject? text = TextOf(id);
+            Trader? trader = ContentNames.Traders.FirstOrDefault(person => person.Id == JsonEdit.Id(open, Owner));
+            ILookup<long, JsonObject> goals = JsonEdit.Objects(open, "questObjectiveNodes").ToLookup(IdOf);
+            <article class="side-body quest" @key="id" style="--tint:@(trader?.Color ?? "#7d93a8")">
+                <header class="quest-head">
+                    <span class="person-face">@(trader?.Icon ?? "🫥")</span>
+                    <div>
+                        <input class="quest-title" value="@JsonEdit.Text(text, "title")" placeholder="@TitleOf(open)" aria-label="Title" @onchange="@(args => SetText(id, "title", args.Value as string))" />
+                        <select aria-label="Given by" value="@JsonEdit.Id(open, Owner)" @onchange="args => SetOwner(scope, open, args.Value as string)">
+                            @foreach (Trader person in ContentNames.Traders)
+                            {
+                                <option value="@person.Id">@person.Icon @person.Name</option>
+                            }
+                            @if (trader is null)
+                            {
+                                <option value="@JsonEdit.Id(open, Owner)">🫥 Nobody</option>
+                            }
+                        </select>
+                    </div>
+                </header>
+                <textarea class="quest-story" rows="4" aria-label="Story" placeholder="What the trader says…" value="@Lines(JsonEdit.Text(text, "description"))" @onchange="@(args => SetStory(id, args.Value as string))"></textarea>
+
+                <GroupCard Title="Goals" Icon="🎯" Wide="true">
+                    @foreach (JsonObject goal in goals[JsonEdit.Id(open, "rootObjectiveGameAssetId")])
+                    {
+                        <GoalCard Goal="goal" Goals="goals" Quest="open" Texts="JsonEdit.Group(text, GoalTexts)" OnText="change => SetGoalText(id, change.Goal, change.Text)" OnRemoved="() => RemoveUnusedTexts(open)" />
+                    }
+                </GroupCard>
+                <GroupCard Title="Rewards" Icon="🎁" Wide="true">
+                    @foreach ((string member, string title) in s_rewards)
+                    {
+                        <div class="labelled">
+                            <span class="field-label">@title</span>
+                            @if (JsonEdit.Group(open, member) is { } package)
+                            {
+                                <ItemBag Owner="package" Name="rewardedItems" Template="OfferEdit.NewReward" Things="Names.Book.Items.Concat(Names.Book.Cosmetics)" />
+                            }
+                            else
+                            {
+                                <button type="button" class="add-tile" @onclick="@(() => scope.Edit(() => open[member] = new JsonObject { ["rewardedItems"] = new JsonArray() }))">＋ Add</button>
+                            }
+                        </div>
+                    }
+                </GroupCard>
+                <GroupCard Title="Place in the story" Icon="🔗" Wide="true">
+                    <div class="labelled"><span class="field-label">⬅️ After</span>
+                        <ItemBag Owner="open" Name="questEdges" IdKey="questGameAssetId" NoAmount="true" Template="@(() => new JsonObject { ["questGameAssetId"] = 0, ["requiredState"] = "COMPLETED" })" Things="quests.Where(quest => quest != open).Select(ThingOf)" Label="Quest" /></div>
+                    <div class="labelled"><span class="field-label">➡️ Opens</span>
+                        <div class="bag">
+                            @foreach (JsonObject next in quests.Where(quest => JsonEdit.Objects(quest, "questEdges").Any(edge => JsonEdit.Id(edge, "questGameAssetId") == id)))
+                            {
+                                <button type="button" class="tile-button" @onclick="() => _quest = IdOf(next)"><ItemTile Thing="ThingOf(next)" /></button>
+                            }
+                        </div></div>
+                    <div class="labelled"><span class="field-label">🗺️ Maps shown</span><IdBag Owner="open" Name="mapIds" Things="MapThings" /></div>
+                </GroupCard>
+                <Internals Node="open" Skip="@s_shown" />
+            </article>
+        }
+    </div>
+</Scoped>
+
+@code {
+    private const string Quests = "quests.json";
+    private const string Texts = "quest-texts.json";
+    private const string Owner = "ownerGameAssetId";
+    private const string GoalTexts = "goals";
+
+    private static readonly (string Member, string Title)[] s_rewards =
+        [("acceptRewardPackage", "🤝 For accepting"), ("completeRewardPackage", "🏁 For completing"), ("optionalsCompleteRewardPackage", "✨ With every optional goal")];
+
+    private static readonly string[] s_shown = [Owner, "questObjectiveNodes", "questEdges", "mapIds", "acceptRewardPackage", "completeRewardPackage", "optionalsCompleteRewardPackage"];
+
+    private long _quest;
+    private string _query = string.Empty;
+
+    private IEnumerable<GameThing> MapThings => Names.Book.Maps.Select(map => Names.Of(map.Id));
+
+    protected override void OnInitialized() => _quest = long.TryParse(Navigator.Target, out long id) ? id : 0;
+
+    private static long IdOf(JsonObject node) => JsonEdit.Id(node, "gameAssetId");
+
+    private static string? Lines(string? text) => text?.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private JsonObject? TextOf(long quest) => JsonEdit.Group(JsonEdit.Group(File(Texts)?.Root, "en"), Key(quest));
+
+    private string TitleOf(JsonObject quest) => JsonEdit.Text(TextOf(IdOf(quest)), "title") ?? (JsonEdit.Flag(quest, "hidden") ? "Hidden quest" : $"Quest {IdOf(quest)}");
+
+    private GameThing ThingOf(JsonObject quest) => new(IdOf(quest), null, TitleOf(quest), ThingKind.Quest);
+
+    private static string Key(long id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static void SetOwner(FormScope scope, JsonObject quest, string? owner)
+    {
+        if (long.TryParse(owner, out long id))
+        {
+            scope.Edit(() => JsonEdit.Set(quest, Owner, id));
+        }
+    }
+
+    // The game's texts end their lines with \r\n.
+    private void SetStory(long quest, string? text) => SetText(quest, "description", Lines(text)?.Replace("\n", "\r\n", StringComparison.Ordinal));
+
+    private void SetText(long quest, string member, string? text) => Edit(Texts, () => JsonEdit.Set(TextNode(quest), member, text ?? string.Empty));
+
+    private void SetGoalText(long quest, long goal, string text) => Edit(Texts, () =>
+    {
+        JsonObject node = TextNode(quest);
+        JsonObject goals = Child(node, GoalTexts);
+        JsonEdit.Set(Child(goals, Key(goal)), "title", text);
+    });
+
+    private void RemoveUnusedTexts(JsonObject quest)
+    {
+        if (JsonEdit.Group(TextOf(IdOf(quest)), GoalTexts) is { } texts)
+        {
+            Edit(Texts, () => OfferEdit.RemoveUnusedTexts(quest, texts));
+        }
+    }
+
+    private JsonObject TextNode(long quest) => Child(Child((JsonObject)File(Texts)!.Root, "en"), Key(quest));
+
+    private static JsonObject Child(JsonObject parent, string name)
+    {
+        if (JsonEdit.Group(parent, name) is { } known)
+        {
+            return known;
+        }
+
+        JsonObject made = [];
+        parent[name] = made;
+        return made;
+    }
+}

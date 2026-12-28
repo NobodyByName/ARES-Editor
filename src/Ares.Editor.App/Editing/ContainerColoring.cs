@@ -1,6 +1,8 @@
 using System.Globalization;
+using Ares.Editor.App.Studio;
 using Ares.Editor.Core.GameData;
 using Ares.Editor.Core.Matching;
+using Ares.Editor.Core.Names;
 
 namespace Ares.Editor.App.Editing;
 
@@ -130,7 +132,7 @@ public static class ContainerColoring
         switch (mode)
         {
             case ColorMode.Source:
-                return [.. s_sources.Select(entry => new LegendEntry(entry.Key.ToString(), entry.Value.Css, map.Containers.Count(container => container.Source == entry.Key)))];
+                return [.. s_sources.Select(entry => new LegendEntry(SourceName(entry.Key), entry.Value.Css, map.Containers.Count(container => container.Source == entry.Key)))];
             case ColorMode.Category:
                 Dictionary<string, int> byCategory = map.Containers
                     .GroupBy(container => Category(tree, container)?.Tag ?? string.Empty, StringComparer.OrdinalIgnoreCase)
@@ -138,18 +140,28 @@ public static class ContainerColoring
                 return
                 [
                     .. tree.Categories.Select((category, index) =>
-                        new LegendEntry(category.Segment, s_categories[index % s_categories.Length].Css, byCategory.GetValueOrDefault(category.Tag))),
+                        new LegendEntry($"{Looks.TagIcon(category.Tag)} {Words.Of(category.Segment)}",s_categories[index % s_categories.Length].Css, byCategory.GetValueOrDefault(category.Tag))),
                     new LegendEntry("No category", s_neutral.Css, byCategory.GetValueOrDefault(string.Empty)),
                 ];
             default:
                 return
                 [
-                    new LegendEntry("Chance 0 → 1", $"linear-gradient(to right, {string.Join(", ", s_chanceStops.Select(stop => stop.Css))})", matches.Count(match => match.Decision is SpawnDecision.Default or SpawnDecision.RuleChance or SpawnDecision.SpawnerGroups)),
-                    new LegendEntry("Group fill", s_groupFill.Css, matches.Count(match => match.Decision == SpawnDecision.GroupFill)),
+                    new LegendEntry("0 → 100 %",$"linear-gradient(to right, {string.Join(", ", s_chanceStops.Select(stop => stop.Css))})", matches.Count(match => match.Decision is SpawnDecision.Default or SpawnDecision.RuleChance or SpawnDecision.SpawnerGroups)),
+                    new LegendEntry("Filled together",s_groupFill.Css, matches.Count(match => match.Decision == SpawnDecision.GroupFill)),
                     new LegendEntry("Never", s_never.Css, matches.Count(match => match.Decision == SpawnDecision.Never)),
                 ];
         }
     }
+
+    /// <summary>Where containers of a source come from, in words.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns>The words.</returns>
+    public static string SourceName(LootContainerSource source) => source switch
+    {
+        LootContainerSource.Socket => "Possible place",
+        LootContainerSource.Placed => "Always on the map",
+        _ => "Special spawner",
+    };
 
     // The colour of a spawn chance from 0 to 1 (clamped) on the scale.
     private static Rgb ChanceColor(double chance)

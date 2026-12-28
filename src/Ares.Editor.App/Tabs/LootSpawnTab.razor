@@ -1,0 +1,67 @@
+@inherits TabBase
+@* How often containers and loose items appear, and the rules that override it. *@
+<Scoped Session="Session" FileName="loot-spawn.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+    }
+    <div class="blocks">
+        @foreach ((string member, string icon, string title) in s_chances)
+        {
+            @if (JsonEdit.Group(root, member) is { } group)
+            {
+                <GroupCard Title="@title" Icon="@icon" Wide="true"><JsonForm Node="group" Path="@([member])" /></GroupCard>
+            }
+        }
+        @foreach ((string condition, JsonNode? chances) in JsonEdit.Group(root, "conditionChances") ?? [])
+        {
+            <GroupCard @key="condition" Title="@($"During {MapConditions.Of(condition).Name}")" Icon="@MapConditions.Of(condition).Icon" Wide="true"><JsonForm Node="(JsonObject)chances!" Path="@(["conditionChances", condition])" /></GroupCard>
+        }
+    </div>
+    <JsonForm Node="root" Skip="@(["chances", "looseChances", "conditionChances", "allBuriedLoot"])" />
+    @if (JsonEdit.List(root, "allBuriedLoot") is { } buried)
+    {
+        <GroupCard Title="Every buried item is there during" Icon="🏖️" Wide="true"><ConditionBag List="buried" /></GroupCard>
+    }
+</Scoped>
+<Scoped Session="Session" FileName="loot-rules.json" Context="scope">
+    @{
+        JsonArray rules = JsonEdit.List(scope.File.Root, "rules") ?? [];
+    }
+    <h3>📏 Rules <span class="hint">the last one that matches decides</span></h3>
+    <div class="cards">
+        @foreach (JsonObject rule in rules.OfType<JsonObject>())
+        {
+            <GroupCard @key="rule" Title="@FormShapes.TitleOf(Names, rule, rules.IndexOf(rule))" Icon="📏">
+                <Actions><ListTools List="rules" Entry="rule" Movable="true" /></Actions>
+                <ChildContent>
+                    <JsonForm Node="rule" Path="@(["rules"])" Skip="@(["groupFill"])" />
+                    @if (JsonEdit.Group(rule, "groupFill") is { } fill)
+                    {
+                        double total = Math.Max(1e-9, fill.Sum(member => JsonEdit.Number(member.Value) ?? 0));
+                        <span class="field-label">🗄️ How many of a group are there</span>
+                        <div class="columns">
+                            @foreach (string count in fill.Select(member => member.Key).ToArray())
+                            {
+                                double share = (JsonEdit.Number(fill, count) ?? 0) / total * 100;
+                                <div class="column" @key="count">
+                                    <span class="share-text">@Looks.Number(Math.Round(share)) %</span>
+                                    <span class="column-bar"><span style="height:@Looks.Css(share)%"></span></span>
+                                    <strong>@count</strong>
+                                    <NumberInput Class="tile-input small" Min="0" Label="@($"Weight of {count}")" Value="JsonEdit.Number(fill, count)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(fill, count, value ?? 0))" />
+                                </div>
+                            }
+                            <button type="button" class="add-tile" title="One more" @onclick="() => scope.Edit(() => JsonEdit.Set(fill, NextCount(fill), 1))">＋</button>
+                        </div>
+                    }
+                </ChildContent>
+            </GroupCard>
+        }
+    </div>
+    <div class="note-line">🗺️ <span>New rules are easiest to make on the map, where you see what they cover.</span> <button type="button" @onclick="() => Navigator.Open(StudioTabs.LootMap)">Open the loot map</button></div>
+</Scoped>
+
+@code {
+    private static readonly (string Member, string Icon, string Title)[] s_chances = [("chances", "📦", "Containers"), ("looseChances", "🍎", "Loose items")];
+
+    private static string NextCount(JsonObject fill) => Looks.Css(fill.Max(member => int.TryParse(member.Key, out int count) ? count : 0) + 1);
+}

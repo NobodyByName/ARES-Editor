@@ -1,0 +1,70 @@
+@* One recipe of a station or of field crafting. *@
+<TradeCard Title="@JsonEdit.Text(Recipe, "title")" Dimmed="@(!JsonEdit.Flag(Recipe, "isVisible", true))">
+    <Badges>
+        @foreach (JsonObject required in JsonEdit.Objects(Recipe, "requiredItems"))
+        {
+            GameThing thing = Scope.Names.Of(JsonEdit.Id(required, "gameAssetId"));
+            <span class="badge" title="Only for players who have this">🔒 @(thing.Kind == ThingKind.Unlock ? "Learned recipe" : thing.Name)</span>
+        }
+    </Badges>
+    <Tools>
+        <button type="button" class="quiet" title="Name, visibility, unlock" @onclick="() => _open = !_open">⚙️</button>
+        <ListTools List="List" Entry="Recipe" Movable="true" Adapt="copy => JsonEdit.Set(copy, OfferId, OfferEdit.NewId(Scope.Session.Workspace!.Library))" />
+    </Tools>
+    <Gives><ItemBag Owner="Recipe" Name="cost" Label="Cost" /></Gives>
+    <Gets><ItemBag Owner="Recipe" Name="rewards" Label="Result" Required="true" /></Gets>
+    <ChildContent>
+        @if (_open)
+        {
+            <div class="tiles">
+                <div class="field-tile"><span class="field-label">✏️ Title</span><JsonField Node="Recipe" Name="title" Spec="@(new FieldSpec("Title", FieldKind.Text))" /></div>
+                <div class="field-tile"><span class="field-label">🔢 Order</span><JsonField Node="Recipe" Name="orderIndex" Spec="@(new FieldSpec("Order", FieldKind.Number))" /></div>
+                <div class="field-tile">
+                    <span class="field-label">👀 Shown</span>
+                    <Toggle Value="@JsonEdit.Flag(Recipe, "isVisible", true)" ValueChanged="SetVisible" Label="Shown" />
+                </div>
+                <div class="field-tile wide">
+                    <span class="field-label">🔒 Needs</span>
+                    <ItemBag Owner="Recipe" Name="requiredItems" Things="Needs" />
+                </div>
+            </div>
+        }
+    </ChildContent>
+</TradeCard>
+
+@code {
+    private const string OfferId = "offerId";
+
+    private bool _open;
+
+    /// <summary>The recipe.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Recipe { get; set; } = null!;
+
+    /// <summary>The list it is in.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>What a recipe can need: learned recipes and stations.</summary>
+    [Parameter]
+    public IReadOnlyList<GameThing> Needs { get; set; } = [];
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    // A recipe is shown unless the file says otherwise.
+    private void SetVisible(bool visible) => Scope.Edit(() =>
+    {
+        if (visible)
+        {
+            Recipe.Remove("isVisible");
+        }
+        else
+        {
+            JsonEdit.Set(Recipe, "isVisible", false);
+        }
+    });
+}

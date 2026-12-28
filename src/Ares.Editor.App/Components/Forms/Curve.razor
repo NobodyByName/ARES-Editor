@@ -1,0 +1,34 @@
+@* A filled curve through a list of numbers. *@
+<svg class="curve" viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Label">
+    @if (Values.Count > 1)
+    {
+        <polygon points="@Area" />
+        <polyline points="@Line" />
+    }
+</svg>
+
+@code {
+    private const int Width = 600;
+    private const int Height = 120;
+
+    /// <summary>The numbers.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<double> Values { get; set; } = [];
+
+    /// <summary>Accessible name.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Curve";
+
+    private string Line
+    {
+        get
+        {
+            double low = Math.Min(0, Values.Min());
+            double span = Math.Max(1e-9, Values.Max() - low);
+            return string.Join(' ', Values.Select((value, index) => $"{Looks.Css(index * (double)Width / (Values.Count - 1))},{Looks.Css(Height - 4 - ((value - low) / span * (Height - 8)))}"));
+        }
+    }
+
+    private string Area => $"0,{Height} {Line} {Width},{Height}";
+}

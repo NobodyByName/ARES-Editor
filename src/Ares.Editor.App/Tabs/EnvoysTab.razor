@@ -1,0 +1,50 @@
+@inherits TabBase
+@* The Nomadic Envoy's offers: one page per week. *@
+<Scoped Session="Session" FileName="envoy-offers.json" Context="scope">
+    @{
+        JsonArray weeks = JsonEdit.List(scope.File.Root, "weeks") ?? [];
+        int shown = Math.Clamp(_week, 0, Math.Max(0, weeks.Count - 1));
+        JsonObject? week = weeks.Count > 0 ? weeks[shown] as JsonObject : null;
+    }
+    <div class="steps" role="tablist">
+        @for (int index = 0; index < weeks.Count; index++)
+        {
+            int position = index;
+            <button type="button" role="tab" class="step @(position == shown ? "on" : null)" @onclick="() => _week = position">
+                <span class="hint">Week @(position + 1)</span><strong>@JsonEdit.Text(weeks[position], "name")</strong>
+            </button>
+        }
+    </div>
+    @if (week is not null && JsonEdit.List(week, "offers") is { } offers)
+    {
+        <div class="search-bar">
+            <label class="inline-field">✏️ Name <JsonField Node="week" Name="name" Spec="@(new FieldSpec("Name", FieldKind.Text))" /></label>
+            <span class="bar-gap"></span>
+            <ListTools List="weeks" Entry="week" Movable="true" Adapt="Renumber" />
+            @if (offers.Count > 0)
+            {
+                <ThingPicker Things="Names.Book.Items.Concat(Names.Book.Cosmetics)" Class="primary" Label="New offer" OnPick="thing => scope.Edit(() => offers.Add(OfferSearch.Selling((JsonObject)offers[^1]!, NewId(), thing)))" />
+            }
+        </div>
+        <div class="trades" style="--tint:#f2c94c">
+            @foreach (JsonObject offer in offers.OfType<JsonObject>())
+            {
+                <OfferCard @key="offer" Offer="offer" List="offers" />
+            }
+        </div>
+    }
+</Scoped>
+
+@code {
+    private int _week;
+
+    private long NewId() => OfferEdit.NewId(Session.Workspace!.Library);
+
+    private void Renumber(JsonObject week)
+    {
+        foreach (JsonObject offer in JsonEdit.Objects(week, "offers"))
+        {
+            JsonEdit.Set(offer, "offerId", NewId());
+        }
+    }
+}

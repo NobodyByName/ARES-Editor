@@ -12,36 +12,23 @@
 
     @if (Session.Map is { } map)
     {
-        <div class="scene-legend card">
-            <select aria-label="Colour by" value="@Session.ColorMode" @onchange="OnColorModeChanged">
-                <option value="@ColorMode.SpawnChance">Colour: spawn chance</option>
-                <option value="@ColorMode.Source">Colour: source</option>
-                <option value="@ColorMode.Category">Colour: category</option>
-            </select>
-            <ul>
-                @foreach (LegendEntry entry in ContainerColoring.Legend(Session.ColorMode, map, Session.Matches, Session.Workspace!.GameData.TagTree))
+        <div class="scene-legend">
+            <span class="choices" role="radiogroup" aria-label="Colour containers by">
+                @foreach ((ColorMode mode, string name) in s_modes)
                 {
-                    <li class="@(entry.Count == 0 ? "unused" : null)">
-                        <span class="swatch @(entry.Swatch.StartsWith('#') ? null : "scale")" style="background: @entry.Swatch"></span>
-                        <span>@entry.Label</span>
-                        <span class="legend-count">@entry.Count</span>
-                    </li>
+                    <button type="button" role="radio" aria-checked="@(mode == Session.ColorMode ? "true" : "false")" class="@(mode == Session.ColorMode ? "on" : null)" @key="mode" @onclick="() => Session.SetColorMode(mode)">@name</button>
                 }
-                @if (map.LooseItemSockets.Count > 0)
+            </span>
+            <span class="legend-entries">
+                @foreach (LegendEntry entry in ContainerColoring.Legend(Session.ColorMode, map, Session.Matches, Session.Workspace!.GameData.TagTree).Where(entry => entry.Count > 0))
                 {
-                    int nature = LooseSocketDisplay.NatureCount(map);
-                    <li class="@(Options.LooseSocketsVisible ? null : "unused")" title="Loose item sockets not on nature (diamonds); see View">
-                        <span class="swatch" style="background: @LooseSocketDisplay.PropColor.Css"></span>
-                        <span>Loose item socket</span>
-                        <span class="legend-count">@(map.LooseItemSockets.Count - nature)</span>
-                    </li>
-                    <li class="@(Options.NatureSocketsVisible ? null : "unused")" title="Loose item sockets on trees, rocks and plants (diamonds); see View">
-                        <span class="swatch" style="background: @LooseSocketDisplay.NatureColor.Css"></span>
-                        <span>Loose, nature</span>
-                        <span class="legend-count">@nature</span>
-                    </li>
+                    <span class="legend-entry"><span class="swatch @(entry.Swatch.StartsWith('#') ? null : "scale")" style="background: @entry.Swatch"></span> @entry.Label <span class="muted">@Looks.Number(entry.Count)</span></span>
                 }
-            </ul>
+                @if (Options.LooseSocketsVisible && map.LooseItemSockets.Count > 0)
+                {
+                    <span class="legend-entry"><span class="swatch diamond" style="background: @LooseSocketDisplay.PropColor.Css"></span> Lying around <span class="muted">@Looks.Number(map.LooseItemSockets.Count - LooseSocketDisplay.NatureCount(map))</span></span>
+                }
+            </span>
         </div>
 
         <ViewOptions Session="Session" FlyToArea="FlyToAreaAsync" FlyToLimiter="FlyToLimiterAsync" />
@@ -51,6 +38,8 @@
 </div>
 
 @code {
+    private static readonly (ColorMode Mode, string Name)[] s_modes = [(ColorMode.SpawnChance, "🎲 Chance"), (ColorMode.Category, "🏷️ Kind"), (ColorMode.Source, "📌 Origin")];
+
     private ElementReference _canvas;
     private ElementReference _labels;
     private IJSObjectReference? _module;
@@ -134,14 +123,6 @@
             | SceneOptionChanges.Limiters | SceneOptionChanges.LimiterHighlight);
         await SyncAsync(EditorChanges.Workspace);
         await SyncGeometryAsync(GeometryChanges.Geometry);
-    }
-
-    private void OnColorModeChanged(ChangeEventArgs args)
-    {
-        if (Enum.TryParse(args.Value as string, out ColorMode mode))
-        {
-            Session.SetColorMode(mode);
-        }
     }
 
     private void OnChanged(EditorChanges changes) => _ = InvokeAsync(() => SyncAsync(changes));
@@ -281,7 +262,7 @@
             {
                 _status?.Show(-1);
                 _status?.ShowLoose(-1);
-                await _module.InvokeVoidAsync("setContainers", _handle, Positions(), Colors());
+                await _module.InvokeVoidAsync("setContainers", _handle, Positions(), Colors(), Session.Map?.Name);
                 if (Session.Map is { } shown)
                 {
                     await _module.InvokeVoidAsync("setLooseSockets", _handle, LooseSocketDisplay.Positions(shown), LooseSocketDisplay.Colors(shown), LooseSocketDisplay.Nature(shown));

@@ -1,0 +1,23 @@
+@inherits TabBase
+@* The recipes raiders can craft in a raid. *@
+<Scoped Session="Session" FileName="field-crafting.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonArray recipes = JsonEdit.List(root, "recipes") ?? [];
+        IReadOnlyList<GameThing> needs = [.. recipes.SelectMany(recipe => JsonEdit.Objects(recipe, "requiredItems")).Select(item => JsonEdit.Id(item, "gameAssetId")).Distinct().Select(Names.Of)];
+    }
+    <JsonForm Node="root" Skip="@(["recipes", "owner"])" />
+    <SearchBar @bind-Query="_query" Placeholder="Search recipes…">
+        <span class="count">@Display.Count(recipes.Count, "recipe")</span>
+    </SearchBar>
+    <div class="trades">
+        @foreach (JsonObject recipe in recipes.OfType<JsonObject>().Where(recipe => OfferSearch.Matches(Names, recipe, _query)))
+        {
+            <RecipeCard @key="recipe" Recipe="recipe" List="recipes" Needs="needs" />
+        }
+    </div>
+</Scoped>
+
+@code {
+    private string _query = string.Empty;
+}

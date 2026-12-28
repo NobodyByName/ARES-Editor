@@ -1,0 +1,79 @@
+@* A list of objects: items with amounts as tiles, flat ones as a table, the rest as cards. *@
+@{
+    JsonObject[] entries = [.. List.OfType<JsonObject>()];
+}
+@if (entries.All(IsFlat))
+{
+    string[] columns = [.. entries.SelectMany(entry => entry.Select(member => member.Key)).Distinct(StringComparer.Ordinal)];
+    <div class="table-scroll">
+        <table class="grid">
+            <thead>
+                <tr>
+                    @foreach (string column in columns)
+                    {
+                        <th title="@FieldGuide.Find(Scope.File.Name, [.. Path, column])">@FieldDescriber.Label(column)</th>
+                    }
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (JsonObject entry in entries)
+                {
+                    <tr @key="entry">
+                        @foreach (string column in columns)
+                        {
+                            <td>
+                                @switch (entry[column])
+                                {
+                                    case JsonObject range:
+                                        FieldSpec spec = FieldDescriber.Describe(Scope.File.Name, [.. Path, column], JsonEdit.New(0));
+                                        <RangeInput Node="range" Unit="@spec.Unit" Scale="spec.Scale" />
+                                        break;
+                                    case { } value:
+                                        <JsonField Node="entry" Name="@column" Spec="FieldDescriber.Describe(Scope.File.Name, [.. Path, column], value)" Compact="true" />
+                                        break;
+                                    case null when FormShapes.Starter(column, entries) is { } starter:
+                                        <button type="button" class="quiet" @onclick="() => Scope.Edit(() => entry[column] = starter)">＋</button>
+                                        break;
+                                }
+                            </td>
+                        }
+                        <td><ListTools List="List" Entry="entry" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    @for (int index = 0; index < entries.Length; index++)
+    {
+        JsonObject entry = entries[index];
+        <GroupCard @key="entry" Title="@FormShapes.TitleOf(Scope.Names, entry, index)" Icon="🔹" Folded="entries.Length > 3" Wide="true">
+            <Actions><ListTools List="List" Entry="entry" /></Actions>
+            <ChildContent><JsonForm Node="entry" Path="Path" Others="entries" Optional="true" /></ChildContent>
+        </GroupCard>
+    }
+}
+@if (entries.Length > 0)
+{
+    <button type="button" class="add-tile" @onclick="() => Scope.Edit(() => List.Add(Scope.CopyOf(List, entries[^1])))">＋ Add</button>
+}
+
+@code {
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The member names that lead to it.</summary>
+    [Parameter]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private static bool IsFlat(JsonObject entry) => entry.Count <= 7 && entry.All(member => FormShapes.Of(member.Value) is FormShape.Single or FormShape.Range);
+}

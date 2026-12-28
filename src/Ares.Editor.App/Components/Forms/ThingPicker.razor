@@ -1,0 +1,151 @@
+@* A button that opens a gallery of things to pick one from, searched by name and narrowed by kind. *@
+<button type="button" class="@(Class ?? "add-tile")" title="@Title" @onclick="Open" @onclick:stopPropagation="true">
+    @if (ChildContent is null)
+    {
+        <span>＋ @Label</span>
+    }
+    else
+    {
+        @ChildContent
+    }
+</button>
+
+@if (_open)
+{
+    <div class="picker-backdrop" @onclick="Close" @onclick:stopPropagation="true">
+        <div class="picker" role="dialog" aria-label="@Label" @onclick:stopPropagation="true" @onkeydown="OnKeyDownAsync">
+            <div class="picker-head">
+                <input @ref="_search" value="@_query" placeholder="🔎 Search…" spellcheck="false" autocomplete="off" aria-label="Search" @oninput="args => Search(args.Value as string)" />
+                <button type="button" class="quiet" aria-label="Close" @onclick="Close">✕</button>
+            </div>
+            @if (_groups.Count > 1)
+            {
+                <div class="picker-groups">
+                    @foreach (string icon in _groups)
+                    {
+                        <button type="button" class="@(icon == _group ? "on" : null)" @onclick="() => ToggleGroup(icon)">@icon</button>
+                    }
+                </div>
+            }
+            <div class="picker-results">
+                @foreach (GameThing thing in _shown)
+                {
+                    <button type="button" class="picker-option" @onclick="() => PickAsync(thing)"><ItemTile Thing="thing" /></button>
+                }
+                @if (_count == 0)
+                {
+                    <span class="hint">Nothing matches.</span>
+                }
+                else if (_count > _shown.Count)
+                {
+                    <button type="button" class="quiet" @onclick="ShowMore">@(_count - _shown.Count) more…</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const int Page = 60;
+
+    private ElementReference _search;
+    private bool _open;
+    private bool _focus;
+    private string _query = string.Empty;
+    private string? _group;
+    private int _limit = Page;
+    private int _count;
+    private List<string> _groups = [];
+    private List<GameThing> _shown = [];
+
+    /// <summary>The things to pick from.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IEnumerable<GameThing> Things { get; set; } = [];
+
+    /// <summary>Called with the thing picked.</summary>
+    [Parameter]
+    public EventCallback<GameThing> OnPick { get; set; }
+
+    /// <summary>What the button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add item";
+
+    /// <summary>The button's tooltip.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>The button's CSS class.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>The button's content, in place of <see cref="Label"/>.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _search.FocusAsync();
+        }
+    }
+
+    private void Open()
+    {
+        (_open, _focus, _query, _group, _limit) = (true, true, string.Empty, null, Page);
+        _groups = [.. Things.GroupBy(Looks.Icon).OrderByDescending(group => group.Count()).Take(18).Select(group => group.Key)];
+        Filter();
+    }
+
+    private void Close() => _open = false;
+
+    private void Search(string? query)
+    {
+        (_query, _limit) = (query ?? string.Empty, Page);
+        Filter();
+    }
+
+    private void ToggleGroup(string icon)
+    {
+        (_group, _limit) = (_group == icon ? null : icon, Page);
+        Filter();
+    }
+
+    private void ShowMore()
+    {
+        _limit += Page * 3;
+        Filter();
+    }
+
+    private void Filter()
+    {
+        string[] words = _query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        GameThing[] found = [.. Things.Where(thing => (_group is null || Looks.Icon(thing) == _group) && words.All(word =>
+            thing.Name.Contains(word, StringComparison.OrdinalIgnoreCase) || thing.TechnicalName?.Contains(word, StringComparison.OrdinalIgnoreCase) == true))];
+        _count = found.Length;
+        IEnumerable<GameThing> ordered = words.Length == 0 ? found
+            : found.OrderByDescending(thing => thing.Name.StartsWith(_query.Trim(), StringComparison.OrdinalIgnoreCase)).ThenBy(thing => thing.Name.Length);
+        _shown = [.. ordered.Take(_limit)];
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "Escape":
+                Close();
+                break;
+            case "Enter" when _shown.Count > 0:
+                await PickAsync(_shown[0]);
+                break;
+        }
+    }
+
+    private async Task PickAsync(GameThing thing)
+    {
+        _open = false;
+        await OnPick.InvokeAsync(thing);
+    }
+}

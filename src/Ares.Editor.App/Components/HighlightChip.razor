@@ -1,22 +1,20 @@
-@* What the 3D view highlights (a tag or a rule's coverage), with a button that clears it. *@
+@* What the 3D view lights up (a kind of container or what a rule covers), with a button that stops it. *@
 @implements IDisposable
 @inject EditorSession Session
 
 @if (Session.Workspace is { } workspace && (Session.SelectedTag is not null || (Session.HighlightsRule && Session.SelectedRule is not null)))
 {
-    <div class="scene-highlight card" role="status">
+    <div class="scene-highlight" role="status">
         @if (Session.HighlightsRule && Session.SelectedRule is { } rule)
         {
-            <span class="muted">Rule</span>
-            <span class="scene-highlight-name" title="Containers this rule covers">@Display.RuleName(rule, workspace.Rules.Rules)</span>
+            <strong title="What this rule covers">📜 @Display.RuleName(rule, workspace.Rules.Rules)</strong>
         }
         else
         {
-            <span class="muted">Tag</span>
-            <span class="scene-highlight-name" title="@Session.SelectedTag">@Session.SelectedTag</span>
+            <strong title="@Session.SelectedTag">@Looks.TagIcon(Session.SelectedTag!) @Words.OfTag(Session.SelectedTag!)</strong>
         }
-        <span class="legend-count">@Session.HighlightedIndices().Length</span>
-        <button class="quiet" aria-label="Clear the highlight" title="Clear the highlight" @onclick="Session.ClearHighlight">✕</button>
+        <span class="count">@Looks.Number(Session.HighlightedIndices().Length + Session.HighlightedLooseIndices().Length)</span>
+        <button type="button" class="quiet" aria-label="Show everything again" title="Show everything again" @onclick="Session.ClearHighlight">✕</button>
     </div>
 }
 

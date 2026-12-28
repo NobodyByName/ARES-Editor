@@ -2,6 +2,7 @@ using Ares.Editor.Core;
 using Ares.Editor.Core.Content;
 using Ares.Editor.Core.GameData;
 using Ares.Editor.Core.Matching;
+using Ares.Editor.Core.Names;
 
 namespace Ares.Editor.App.Editing;
 
@@ -56,7 +57,16 @@ public sealed record ProfileTarget(string? Tag, string? Class)
         return ContentProfiles.Resolve(workspace.Contents, tag, null);
     }
 
-    /// <summary>A name for a new profile: the tag's last two parts, or the class's asset name; made unique.</summary>
+    /// <summary>A container class in words, from its asset's name.</summary>
+    /// <param name="classPath">The class path.</param>
+    /// <returns>The words.</returns>
+    public static string ClassName(string classPath)
+    {
+        ArgumentNullException.ThrowIfNull(classPath);
+        return Words.Of(classPath[(classPath.LastIndexOf('/') + 1)..].Split('.')[0]);
+    }
+
+    /// <summary>A name for a new profile:the tag's last two parts, or the class's asset name; made unique.</summary>
     /// <param name="contents">The contents file.</param>
     /// <returns>The name.</returns>
     public string NewName(LootContentsDocument contents)
@@ -113,17 +123,6 @@ public sealed record ProfileTarget(string? Tag, string? Class)
         ArgumentNullException.ThrowIfNull(gameData);
         HashSet<string> plain = new(gameData.Roll.Items.Select(item => item.TechnicalName), StringComparer.Ordinal);
         return [.. gameData.ContainerItems.Where(item => plain.Contains(item.TechnicalName))];
-    }
-
-    /// <summary>How a match reads: the item's in-game name, else its technical name, or the drop tag.</summary>
-    /// <param name="match">The match.</param>
-    /// <param name="items">The items to name it from.</param>
-    /// <returns>The text.</returns>
-    public static string Label(LootMatch match, IReadOnlyList<ContainerItem> items)
-    {
-        ArgumentNullException.ThrowIfNull(match);
-        ArgumentNullException.ThrowIfNull(items);
-        return match.Item is { } name ? items.FirstOrDefault(item => item.TechnicalName == name)?.DisplayName ?? name : match.Text;
     }
 }
 

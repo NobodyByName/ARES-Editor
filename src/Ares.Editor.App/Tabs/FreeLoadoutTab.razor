@@ -1,0 +1,32 @@
+@inherits TabBase
+@* What a free loadout holds: the gear everyone gets, and the kits one is drawn from. *@
+<Scoped Session="Session" FileName="free-loadout.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonArray kits = JsonEdit.List(root, "kits") ?? [];
+    }
+    <h3>🎒 Always</h3>
+    <JsonForm Node="root" Skip="@(["kits"])" />
+    <h3>🎲 One of these kits <span class="count">@kits.Count</span></h3>
+    <div class="cards">
+        @foreach (JsonObject kit in kits.OfType<JsonObject>())
+        {
+            GameThing weapon = Names.Of(JsonEdit.Text(kit, Weapon) ?? string.Empty);
+            <GroupCard @key="kit" Title="@weapon.Name" Icon="🔫">
+                <Actions><ListTools List="kits" Entry="kit" /></Actions>
+                <ChildContent>
+                    <ThingPicker Things="Names.Book.Items.Where(item => item.Category == 1)" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(kit, Weapon, thing.TechnicalName ?? string.Empty))"><ItemTile Thing="weapon" Class="big" /></ThingPicker>
+                    <div class="labelled"><span class="field-label">🎒 Backpack</span><ItemBag Owner="kit" Name="backpack" IdKey="item" AmountKey="quantity" Things="Named" /></div>
+                    <div class="labelled"><span class="field-label">⚡ Quick use</span><ItemBag Owner="kit" Name="quickUse" IdKey="item" AmountKey="quantity" Things="Named" /></div>
+                    <JsonForm Node="kit" Path="@(["kits"])" Skip="@([Weapon, "backpack", "quickUse"])" />
+                </ChildContent>
+            </GroupCard>
+        }
+    </div>
+</Scoped>
+
+@code {
+    private const string Weapon = "weapon";
+
+    private IEnumerable<GameThing> Named => Names.Book.Items.Where(item => item.TechnicalName is not null);
+}

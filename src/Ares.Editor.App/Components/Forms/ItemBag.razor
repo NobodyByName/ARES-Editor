@@ -1,0 +1,147 @@
+@* A list of items with amounts, as tiles: click an item to swap it, type its amount, or remove it. *@
+<div class="bag">
+    @foreach (JsonObject entry in Entries)
+    {
+        GameThing thing = ThingOf(entry);
+        <span class="tile editable @Looks.RarityClass(thing.Rarity) @(thing.Kind == ThingKind.Unknown ? "unknown" : null)">
+            <ThingPicker Things="Source" Class="tile-swap" Title="@($"{thing.Name}\nClick to swap")" OnPick="picked => Swap(entry, picked)">
+                <span class="tile-icon">@Looks.Icon(thing)</span><span class="tile-name">@thing.Name</span>
+            </ThingPicker>
+            @if (entry[AmountKey] is JsonObject range)
+            {
+                <RangeInput Node="range" Changed="NotifyAsync" />
+            }
+            else if (!NoAmount)
+            {
+                <span class="times">×</span>
+                <NumberInput Class="@(JsonEdit.Number(entry, AmountKey) >= 10000 ? "tile-input wide" : "tile-input")" Integer="true" Min="1" Label="Amount" Value="JsonEdit.Number(entry, AmountKey)" ValueChanged="amount => SetAmount(entry, amount)" />
+            }
+            <button type="button" class="tile-remove" aria-label="@($"Remove {thing.Name}")" title="Remove" @onclick="() => Remove(entry)">✕</button>
+        </span>
+    }
+    @if (Required && !Entries.Any())
+    {
+        <span class="missing">⚠️ Needs an item</span>
+    }
+    @if (Most is null || Entries.Count() < Most)
+    {
+        <ThingPicker Things="Source" Label="@Label" OnPick="Add" />
+    }
+</div>
+
+@code {
+    /// <summary>The object that holds the list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Owner { get; set; } = null!;
+
+    /// <summary>The list's member name; the list is made when it is missing.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The member that names the item: by id, or by technical name when it does not end with <c>Id</c>.</summary>
+    [Parameter]
+    public string IdKey { get; set; } = "gameAssetId";
+
+    /// <summary>The member that says how many.</summary>
+    [Parameter]
+    public string AmountKey { get; set; } = "amount";
+
+    /// <summary>Whether only the item matters.</summary>
+    [Parameter]
+    public bool NoAmount { get; set; }
+
+    /// <summary>The largest number of entries, or null.</summary>
+    [Parameter]
+    public int? Most { get; set; }
+
+    /// <summary>Whether the server refuses an empty list.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>What the add button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add";
+
+    /// <summary>What to pick from; every item by default.</summary>
+    [Parameter]
+    public IEnumerable<GameThing>? Things { get; set; }
+
+    /// <summary>A new entry, before its item is set; just the item and an amount of 1 by default.</summary>
+    [Parameter]
+    public Func<JsonObject>? Template { get; set; }
+
+    /// <summary>Called after a change, before the file is marked as edited.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private bool ById => IdKey.EndsWith("Id", StringComparison.Ordinal);
+
+    private IEnumerable<JsonObject> Entries => JsonEdit.Objects(Owner, Name);
+
+    private IEnumerable<GameThing> Source => Things ?? Scope.Names.Book.Items;
+
+    private GameThing ThingOf(JsonObject entry) => ById ? Scope.Names.Of(JsonEdit.Id(entry, IdKey)) : Scope.Names.Of(JsonEdit.Text(entry, IdKey) ?? string.Empty);
+
+    private void SetItem(JsonObject entry, GameThing thing)
+    {
+        if (ById)
+        {
+            JsonEdit.Set(entry, IdKey, thing.Id);
+        }
+        else
+        {
+            JsonEdit.Set(entry, IdKey, thing.TechnicalName ?? string.Empty);
+        }
+    }
+
+    private async Task Add(GameThing thing)
+    {
+        JsonObject entry = Template?.Invoke() ?? [];
+        SetItem(entry, thing);
+        if (!NoAmount && !entry.ContainsKey(AmountKey))
+        {
+            JsonEdit.Set(entry, AmountKey, 1);
+        }
+
+        if (Owner[Name] is JsonArray list)
+        {
+            list.Add(entry);
+        }
+        else
+        {
+            Owner[Name] = new JsonArray(entry);
+        }
+
+        await NotifyAsync();
+    }
+
+    private async Task Swap(JsonObject entry, GameThing thing)
+    {
+        SetItem(entry, thing);
+        await NotifyAsync();
+    }
+
+    private async Task SetAmount(JsonObject entry, double? amount)
+    {
+        JsonEdit.Set(entry, AmountKey, amount ?? 1);
+        await NotifyAsync();
+    }
+
+    private async Task Remove(JsonObject entry)
+    {
+        JsonEdit.List(Owner, Name)?.Remove(entry);
+        await NotifyAsync();
+    }
+
+    private async Task NotifyAsync()
+    {
+        await Changed.InvokeAsync();
+        Scope.Edited();
+    }
+}

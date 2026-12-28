@@ -1,0 +1,36 @@
+@* Gives the inputs inside it the content file they edit; shows a note when the content folder does not have the file. *@
+@if (_scope is null)
+{
+    <div class="empty"><strong>📄 @FileName is not in this content folder</strong></div>
+}
+else
+{
+    <CascadingValue Value="_scope">@ChildContent?.Invoke(_scope)</CascadingValue>
+}
+
+@code {
+    private FormScope? _scope;
+
+    /// <summary>The session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>The content file's name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string FileName { get; set; } = string.Empty;
+
+    /// <summary>The form.</summary>
+    [Parameter]
+    public RenderFragment<FormScope>? ChildContent { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        ContentFile? file = Session.Workspace?.Library.Find(FileName);
+        if (!ReferenceEquals(_scope?.File, file))
+        {
+            _scope = file is null ? null : new FormScope(Session, file);
+        }
+    }
+}

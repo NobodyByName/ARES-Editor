@@ -1,0 +1,100 @@
+@* A list of drops: items or kinds of items, how many of each, and how likely one is against the others. *@
+@{
+    JsonObject[] entries = [.. List.OfType<JsonObject>()];
+    double total = Math.Max(1e-9, entries.Sum(Weight));
+}
+<div class="drops">
+    @foreach (JsonObject entry in entries)
+    {
+        <div class="drop" @key="entry">
+            @if (JsonEdit.Text(entry, "item") is { } item)
+            {
+                <ThingPicker Things="Items" Class="tile-button" Title="Swap" OnPick="thing => Scope.Edit(() => JsonEdit.Set(entry, Item, thing.TechnicalName ?? string.Empty))"><ItemTile Thing="Scope.Names.Of(item)" /></ThingPicker>
+            }
+            else if (JsonEdit.Text(entry, Tag) is { } tag)
+            {
+                <TagPicker Value="@tag" ValueChanged="picked => Scope.Edit(() => JsonEdit.Set(entry, Tag, picked))" />
+            }
+            <span class="drop-amount">
+                @if (entry["amount"] is JsonObject amount)
+                {
+                    <span class="times">×</span>
+                    <RangeInput Node="amount" />
+                }
+                else
+                {
+                    <button type="button" class="quiet" title="One at a time. Click to set a range." @onclick="() => Scope.Edit(() => entry[Amount] = Range(1, 1))">×1</button>
+                }
+            </span>
+            @if (Weighted)
+            {
+                <span class="drop-share" title="How likely this one is against the others">
+                    <span class="bar" style="--share:@Looks.Css(Weight(entry) / total * 100)%"></span>
+                    <span class="share-text">@Looks.Number(Math.Round(Weight(entry) / total * 100, 1)) %</span>
+                    <NumberInput Class="tile-input small" Min="0" Label="Weight" Title="Weight" Value="Weight(entry)" ValueChanged="value => Scope.Edit(() => JsonEdit.Set(entry, WeightKey, value ?? 1))" />
+                </span>
+            }
+            <ListTools List="List" Entry="entry" Copyable="false" />
+            @if (JsonEdit.List(entry, "excludedDropTags") is { } excluded)
+            {
+                <div class="drop-extra"><span class="hint">but never</span><TextList List="excluded" Name="excludedDropTags" /></div>
+            }
+        </div>
+    }
+    <div class="drop-add">
+        <ThingPicker Things="Items" Label="Item" OnPick="thing => Add(Item, thing.TechnicalName ?? string.Empty)" />
+        @if (Kinds)
+        {
+            <TagPicker Label="Kind of item" ValueChanged="tag => Add(Tag, tag)" />
+        }
+    </div>
+</div>
+
+@code {
+    private const string Item = "item";
+    private const string Tag = "dropTag";
+    private const string Amount = "amount";
+    private const string WeightKey = "weight";
+
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>Whether one is drawn by weight; else every one drops.</summary>
+    [Parameter]
+    public bool Weighted { get; set; } = true;
+
+    /// <summary>Whether an entry can be a kind of item, by its drop tag.</summary>
+    [Parameter]
+    public bool Kinds { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    // Where the server finds entries by their item, each item can stand there once.
+    private IEnumerable<GameThing> Items
+    {
+        get
+        {
+            HashSet<string?> taken = Scope.File.Lists.Key(List) == Item ? [.. List.Select(entry => JsonEdit.Text(entry, Item))] : [];
+            return Scope.Names.Book.Items.Where(item => item.TechnicalName is not null && !taken.Contains(item.TechnicalName));
+        }
+    }
+
+    private static double Weight(JsonObject entry) => JsonEdit.Number(entry, WeightKey) ?? 1;
+
+    private static JsonObject Range(double min, double max) => new() { ["min"] = JsonEdit.New(min), ["max"] = JsonEdit.New(max) };
+
+    private void Add(string member, string value)
+    {
+        JsonObject entry = new() { [member] = value };
+        if (Kinds)
+        {
+            entry[Amount] = Range(1, 1);
+        }
+
+        Scope.Edit(() => List.Add(entry));
+    }
+}

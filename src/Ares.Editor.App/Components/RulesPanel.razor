@@ -1,33 +1,58 @@
-@* The rules of loot-rules.json in file order (for each setting, the last covering rule wins). *@
-
-<details class="side-section" open>
-    <summary>Rules <span class="count">@Rules.Count</span></summary>
-    <p class="hint">In file order: for each setting, the last rule that covers a container wins.</p>
-    <ol class="rule-list">
-        @for (int index = 0; index < Rules.Count; index++)
-        {
-            LootRule rule = Rules[index];
-            int position = index;
-            bool selected = ReferenceEquals(rule, Session.SelectedRule);
-            <li @key="rule" class="rule-item @(selected ? "selected" : null)" @onclick="() => Session.SelectRule(selected ? null : rule)">
-                <span class="rule-index">#@(position + 1)</span>
-                <span class="rule-text">
-                    <span class="rule-name">@(rule.Name ?? "Unnamed")</span>
-                    <span class="rule-sets">@Summary(rule)</span>
-                </span>
-                @if (selected)
+@* The rules of loot-rules.json as cards, in the order they count: for each setting, the last one that covers a container wins. *@
+<p class="hint">Exceptions to the usual spawning. When two cover the same container, the lower one wins.</p>
+<div class="rule-cards">
+    @for (int index = 0; index < Rules.Count; index++)
+    {
+        LootRule rule = Rules[index];
+        int position = index;
+        bool selected = ReferenceEquals(rule, Session.SelectedRule);
+        bool added = !Workspace.IsShipped(rule);
+        <div @key="rule" class="rule-card @(selected ? "selected" : null)" role="button" tabindex="0" @onclick="() => Session.SelectRule(selected ? null : rule)">
+            <span class="kind-icon">@(rule.Tags.Count > 0 ? Looks.TagIcon(rule.Tags[0]) : rule.Containers.Count > 0 ? "📍" : "🌍")</span>
+            <span class="rule-main">
+                <strong>@Display.RuleName(rule, Rules) @if (added)
                 {
-                    <span class="rule-actions" @onclick:stopPropagation="true">
-                        <button class="quiet" title="Move up" disabled="@(position == 0)" @onclick="() => Move(position, position - 1)">↑</button>
-                        <button class="quiet" title="Move down" disabled="@(position == Rules.Count - 1)" @onclick="() => Move(position, position + 1)">↓</button>
-                        <button class="quiet remove" title="Delete the rule" @onclick="() => Delete(rule)">✕</button>
-                    </span>
-                }
-            </li>
-        }
-    </ol>
-    <button class="quiet add-row" @onclick="Add">+ Add rule</button>
-</details>
+                    <span class="mine" title="You added this">✨</span>
+                }</strong>
+                <span class="badges">
+                    @if (rule.SpawnChance is { } chance)
+                    {
+                        <span class="badge" title="How often it spawns">🎲 @Display.Percent(chance)</span>
+                    }
+                    @if (rule.GroupFill.IsSet)
+                    {
+                        <span class="badge" title="How many of a rack or shelf get loot">🗄️ Filled together</span>
+                    }
+                    @if (rule.Loot is { } loot)
+                    {
+                        <span class="badge" title="What is inside">🎁 @Display.Count(loot.Items.Count, "item")</span>
+                    }
+                    @if (rule.RevealDelaySeconds is { } delay)
+                    {
+                        <span class="badge" title="How long items take to show">⏱️ @Display.Number(delay) s</span>
+                    }
+                    @if (rule.SpawnChance is null && !rule.GroupFill.IsSet && rule.Loot is null && rule.RevealDelaySeconds is null)
+                    {
+                        <span class="missing">⚠️ Does nothing yet</span>
+                    }
+                </span>
+            </span>
+            @if (selected)
+            {
+                <span class="list-tools" @onclick:stopPropagation="true">
+                    @if (added)
+                    {
+                        // The server keeps the shipped rules in their order, so only added ones move.
+                        <button type="button" class="quiet" title="Move up" disabled="@(position == 0 || Workspace.IsShipped(Rules[position - 1]))" @onclick="() => Move(position, position - 1)">↑</button>
+                        <button type="button" class="quiet" title="Move down" disabled="@(position == Rules.Count - 1)" @onclick="() => Move(position, position + 1)">↓</button>
+                    }
+                    <button type="button" class="quiet remove" title="Delete the rule" @onclick="() => Delete(rule)">🗑</button>
+                </span>
+            }
+        </div>
+    }
+</div>
+<button type="button" class="add-tile wide" @onclick="Add">＋ New rule@(Session.SelectedTag is { } tag ? $" for {Words.OfTag(tag)}" : null)</button>
 
 @code {
     /// <summary>The editor session.</summary>
@@ -35,39 +60,20 @@
     [EditorRequired]
     public EditorSession Session { get; set; } = null!;
 
-    private ObjectList<LootRule> Rules => Session.Workspace!.Rules.Rules;
+    private EditorWorkspace Workspace => Session.Workspace!;
 
-    private static string Summary(LootRule rule)
-    {
-        List<string> parts = [];
-        int scope = rule.Tags.Count + rule.Containers.Count;
-        parts.Add(scope == 0 ? "all containers" : $"{Display.Count(rule.Tags.Count, "tag")}, {Display.Count(rule.Containers.Count, "id")}");
-        if (rule.SpawnChance is { } chance)
-        {
-            parts.Add($"chance {Display.Number(chance)}");
-        }
+    private ObjectList<LootRule> Rules => Workspace.Rules.Rules;
 
-        if (rule.GroupFill.IsSet)
-        {
-            parts.Add("group fill");
-        }
-
-        if (rule.Loot is not null)
-        {
-            parts.Add("loot");
-        }
-
-        if (rule.RevealDelaySeconds is { } delay)
-        {
-            parts.Add($"reveal {Display.Number(delay)} s");
-        }
-
-        return string.Join(" · ", parts);
-    }
-
+    // A new rule covers the kind lit up on the map, if any.
     private void Add()
     {
-        LootRule rule = Session.Workspace!.Rules.AddRule("New rule");
+        string? tag = Session.SelectedTag;
+        LootRule rule = Workspace.Rules.AddRule(tag is null ? "New rule" : Words.OfTag(tag));
+        if (tag is not null)
+        {
+            rule.Tags = [tag];
+        }
+
         Session.Edited();
         Session.SelectRule(rule);
     }

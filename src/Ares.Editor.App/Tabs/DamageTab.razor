@@ -1,0 +1,88 @@
+@inherits TabBase
+@* What each kind of ARC part shrugs off, how damage travels through a body, and how hard each gun pushes. *@
+<Scoped Session="Session" FileName="arc-damage.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+    }
+    @foreach ((string member, string icon, string title, string low, string high) in s_tables)
+    {
+        @if (JsonEdit.Group(root, member) is { } table)
+        {
+            string[] columns = [.. table.Select(row => row.Value).OfType<JsonObject>().SelectMany(row => row.Select(cell => cell.Key)).Distinct(StringComparer.Ordinal)];
+            <GroupCard Title="@title" Icon="@icon" Wide="true" Help="@FieldGuide.Find(scope.File.Name, [member])">
+                <div class="table-scroll">
+                    <table class="heat">
+                        <thead><tr><th></th>@foreach (string column in columns)
+                        {
+                            <th>@Look(column)</th>
+                        }</tr></thead>
+                        <tbody>
+                            @foreach ((string part, JsonNode? cells) in table)
+                            {
+                                JsonObject row = (JsonObject)cells!;
+                                <tr @key="part">
+                                    <th>@Look(part)</th>
+                                    @foreach (string column in columns)
+                                    {
+                                        double value = JsonEdit.Number(row, column) ?? 0;
+                                        <td style="--heat:@Looks.Css(Math.Clamp(Math.Abs(value) * 60, 0, 60))%;--heat-color:@(value < 0 ? "var(--danger)" : "#5b8def")">
+                                            <NumberField Compact="true" Spec="@(new FieldSpec($"{part}, {column}", FieldKind.Percent) { Unit = "%", Scale = 100 })" Value="value" ValueChanged="changed => scope.Edit(() => JsonEdit.Set(row, column, changed))" />
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="legend"><span class="swatch cool"></span>@high @if (low.Length > 0)
+                {
+                    <span class="swatch hot"></span>@low
+                }</p>
+            </GroupCard>
+        }
+    }
+    <JsonForm Node="root" Skip="@([.. s_tables.Select(table => table.Member)])" />
+</Scoped>
+<Scoped Session="Session" FileName="bullet-impacts.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject guns = JsonEdit.Group(root, "firearms") ?? [];
+    }
+    <GroupCard Title="How hard each gun pushes an ARC" Icon="👊" Wide="true">
+        <div class="force-row"><span class="tile">🔫 Any other gun</span><JsonField Node="root" Name="default" Spec="s_force" Compact="true" /></div>
+        @foreach (string gun in guns.Select(member => member.Key).ToArray())
+        {
+            <div class="force-row" @key="gun">
+                <ItemTile Thing="Names.Of(gun)" />
+                <JsonField Node="guns" Name="@gun" Spec="s_force" Compact="true" />
+                <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => scope.Edit(() => guns.Remove(gun))">✕</button>
+            </div>
+        }
+        <EntryAdder Node="guns" Keys="EntryKeys.Items" />
+    </GroupCard>
+</Scoped>
+
+@code {
+    private static readonly (string Member, string Icon, string Title, string Low, string High)[] s_tables =
+    [
+        ("resistances", "🛡️", "Damage each part shrugs off", "takes extra", "shrugs off"),
+        ("propagation", "🔗", "Damage a part passes on", string.Empty, "passed on"),
+    ];
+
+    private static readonly FieldSpec s_force = new("Push", FieldKind.Choice) { Options = FieldDescriber.Forces };
+
+    private static string Look(string name) => name switch
+    {
+        "physical" => "🔫 Bullets",
+        "fire" => "🔥 Fire",
+        "electric" => "⚡ Electric",
+        "melee" => "🔪 Melee",
+        "normal" => "🔩 Normal",
+        "armor" => "🛡️ Armor",
+        "sturdy" => "🧱 Sturdy",
+        "weak" => "🎯 Weak spot",
+        "critical" => "❤️ Critical",
+        "fragile" => "🥚 Fragile",
+        _ => FieldDescriber.Label(name),
+    };
+}

@@ -1,0 +1,38 @@
+@inherits TabBase
+@* What each destroyed ARC leaves. *@
+<Scoped Session="Session" FileName="arc-loot.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject arcs = JsonEdit.Group(root, "arcs") ?? [];
+        string shown = _arc is not null && arcs.ContainsKey(_arc) ? _arc : Default;
+        ArcKind? kind = ArcCatalog.OfEnemyType(shown);
+    }
+    <JsonForm Node="root" Skip="@(["arcs", Default])" />
+    <div class="arc-strip" role="tablist">
+        @foreach (string type in arcs.Select(member => member.Key).OrderBy(type => ArcCatalog.OfEnemyType(type)?.Threat).Append(Default))
+        {
+            <button type="button" role="tab" class="arc-chip @(type == shown ? "on" : null)" @onclick="() => _arc = type">
+                @if (ArcCatalog.OfEnemyType(type) is { } arc)
+                {
+                    <ArcFigure Arc="arc" />
+                    <span>@arc.Name</span>
+                }
+                else
+                {
+                    <span class="big-icon">❔</span><span>@(type == Default ? "Any other" : Words.Of(type))</span>
+                }
+            </button>
+        }
+    </div>
+    <GroupCard @key="shown" Title="@($"{kind?.Name ?? "Any other ARC"} drops")" Icon="🦾" Wide="true">
+        <ArcLootForm Node="(shown == Default ? JsonEdit.Group(root, Default) : JsonEdit.Group(arcs, shown)) ?? []" />
+    </GroupCard>
+</Scoped>
+
+@code {
+    private const string Default = "default";
+
+    private string? _arc = "DA_EnemyType_LightDrone_02";
+
+    protected override void OnInitialized() => _arc = Navigator.Target ?? _arc;
+}

@@ -1,0 +1,36 @@
+@* A list of map conditions as coloured chips. *@
+<div class="bag">
+    @for (int index = 0; index < List.Count; index++)
+    {
+        int position = index;
+        MapCondition condition = MapConditions.Of(List[index]?.ToString() ?? string.Empty);
+        <span class="tile condition" style="--tint:@condition.Color"><span class="tile-icon">@condition.Icon</span><span class="tile-name">@condition.Name</span>
+            <button type="button" class="tile-remove" title="Remove" aria-label="@($"Remove {condition.Name}")" @onclick="() => Scope.Edit(() => List.RemoveAt(position))">✕</button></span>
+    }
+    <select class="add-select" aria-label="Add a condition" value="" @onchange="Add">
+        <option value="">＋ Add…</option>
+        @foreach (MapCondition condition in MapConditions.All.Where(condition => List.All(entry => entry?.ToString() != condition.Key)))
+        {
+            <option value="@condition.Key">@condition.Icon @condition.Name</option>
+        }
+    </select>
+</div>
+
+@code {
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private void Add(ChangeEventArgs args)
+    {
+        if (args.Value is string { Length: > 0 } key)
+        {
+            Scope.Edit(() => List.Add(JsonValue.Create(key)));
+        }
+    }
+}

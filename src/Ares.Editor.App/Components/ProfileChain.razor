@@ -1,36 +1,22 @@
-@* The contents profiles that apply to a container or loose item socket, and the tag levels whose profile can be opened. *@
-
+@* The kinds a container or item place belongs to, widest first; each opens what that kind holds. *@
 @{
     LootContentsDocument contents = Session.Workspace!.Contents;
-    LootProfile[] chain = [.. Tags.SelectMany(tag => ContentProfiles.ChainOf(contents, tag, null))
-        .Concat(Classes.SelectMany(containerClass => ContentProfiles.ChainOf(contents, null, containerClass))).Distinct()];
 }
-<dl class="facts">
-    <dt>Profiles</dt>
-    <dd>
-        @if (chain.Length == 0)
+@if (Tags.Count > 0 && Levels(Tags[0]) is { Count: > 0 } levels)
+{
+    <span class="field-label">Change what's inside for…</span>
+    <div class="kind-path">
+        @foreach (string level in levels)
         {
-            <span class="muted">None: the file's defaults apply.</span>
+            bool has = contents.Profiles.Any(profile => string.Equals(profile.Tag, level, StringComparison.OrdinalIgnoreCase));
+            <button type="button" class="chip link @(has ? "decides" : null)" title="@(has ? "Has its own contents" : "Uses what is above it")" @key="level" @onclick="() => Session.SelectTag(level)">@Looks.TagIcon(level) @Looks.KindName(level)</button>
         }
-        <span class="chips profile-chain">
-            @foreach (LootProfile profile in chain)
-            {
-                <button class="chip link decides" title="@(profile.Tag ?? profile.Class)" @onclick="() => Open(profile)">@profile.Name</button>
-            }
-        </span>
-        @if (Tags is [{ } single] && Levels(single) is { Count: > 0 } levels)
+        @foreach (LootProfile profile in Classes.SelectMany(containerClass => ContentProfiles.ChainOf(contents, null, containerClass)).Where(profile => profile.Class is not null).Distinct())
         {
-            <span class="chips profile-path">
-                <span class="muted">Open the profile of</span>
-                @foreach (string level in levels)
-                {
-                    bool has = contents.Profiles.Any(profile => profile.Tag is { } own && string.Equals(own, level, StringComparison.OrdinalIgnoreCase));
-                    <button class="chip link @(has ? "decides" : null)" title="@level" @onclick="() => Session.SelectTag(level)">@level[(level.LastIndexOf('.') + 1)..]</button>
-                }
-            </span>
+            <button type="button" class="chip link decides" title="@profile.Class" @key="profile" @onclick="() => Session.SelectClass(profile.Class)">🧱 @profile.Name</button>
         }
-    </dd>
-</dl>
+    </div>
+}
 
 @code {
     /// <summary>The editor session.</summary>
@@ -63,17 +49,5 @@
         }
 
         return levels;
-    }
-
-    private void Open(LootProfile profile)
-    {
-        if (profile.Class is { } containerClass)
-        {
-            Session.SelectClass(containerClass);
-        }
-        else if (profile.Tag is { } tag)
-        {
-            Session.SelectTag(tag);
-        }
     }
 }

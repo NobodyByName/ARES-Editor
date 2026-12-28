@@ -1,0 +1,49 @@
+@* A smallest and a largest whole number. Moving one past the other takes it along. *@
+<span class="range">
+    <NumberInput Class="tile-input small" Value="Min" Optional="Optional" Integer="true" Min="Floor" Placeholder="@Placeholder" Label="@($"Least {Label}")" ValueChanged="value => ChangeAsync(value, Max, minChanged: true)" />
+    <span class="range-dash">–</span>
+    <NumberInput Class="tile-input small" Value="Max" Optional="Optional" Integer="true" Min="Floor" Placeholder="@Placeholder" Label="@($"Most {Label}")" ValueChanged="value => ChangeAsync(Min, value, minChanged: false)" />
+</span>
+
+@code {
+    /// <summary>The smallest, or null.</summary>
+    [Parameter]
+    public double? Min { get; set; }
+
+    /// <summary>The largest, or null.</summary>
+    [Parameter]
+    public double? Max { get; set; }
+
+    /// <summary>The lowest number allowed.</summary>
+    [Parameter]
+    public double Floor { get; set; }
+
+    /// <summary>Whether both may be empty.</summary>
+    [Parameter]
+    public bool Optional { get; set; }
+
+    /// <summary>Text shown while empty.</summary>
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    /// <summary>What is counted.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Called with the new pair, or null when both are empty.</summary>
+    [Parameter]
+    public EventCallback<(int Min, int Max)?> Changed { get; set; }
+
+    // One end alone gives both.
+    private Task ChangeAsync(double? min, double? max, bool minChanged)
+    {
+        if ((min ?? max) is not { } only)
+        {
+            return Changed.InvokeAsync(null);
+        }
+
+        (int low, int high) = ((int)(min ?? only), (int)(max ?? only));
+        return Changed.InvokeAsync(low <= high ? (low, high) : minChanged ? (low, low) : (high, high));
+    }
+}

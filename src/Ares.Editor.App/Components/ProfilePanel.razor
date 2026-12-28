@@ -1,6 +1,5 @@
-@* The contents profile of the selected tag or container class: create, edit or delete it; inherited values are greyed
-   with the profile they come from. *@
-
+@* The selected kind of container or item place: how often it spawns and what is inside. A kind without contents of its own
+   uses those of the wider kind above it, shown greyed. *@
 @if (Session is { Workspace: { } workspace } && ProfileTarget.Of(Session) is { } target)
 {
     LootContentsDocument contents = workspace.Contents;
@@ -8,131 +7,132 @@
     MergedProfile inherited = target.Inherited(workspace);
     IReadOnlyList<ContainerItem> items = ProfileTarget.Items(workspace.GameData);
     IReadOnlyList<string> tiers = [.. contents.Tiers.Select(tier => tier.Name)];
-    <section @key="target" class="inspector-section profile-panel">
-        <header class="section-header">
-            <h2>Contents profile</h2>
-            <button class="quiet" aria-label="Close the profile" @onclick="Close">✕</button>
+    <section @key="target" class="inspector">
+        <header class="thing-head">
+            <span class="page-icon">@(target.Tag is { } shown ? Looks.TagIcon(shown) : "🧱")</span>
+            <div><h2>@(target.Tag is { } named ? Looks.KindName(named) : ProfileTarget.ClassName(target.Class!))</h2><span class="hint" title="@target.Text">@Kind(target)</span></div>
+            <button type="button" class="quiet" aria-label="Close" @onclick="Close">✕</button>
         </header>
-        <p class="hint">
-            @(target.Tag is not null ? target.IsLoose ? "Loose item sockets with the tag" : "Containers with the tag" : "Containers of the class")
-            <code>@target.Text</code>@(target.Tag is not null ? " or one below it" : string.Empty).
-        </p>
-        @if (inherited.Chain.Count > 0)
+
+        @if (target.Tag is { } tag)
         {
-            <div class="chips">
-                <span class="muted">Inherits from</span>
-                @foreach (LootProfile above in inherited.Chain)
-                {
-                    <button class="chip link" title="@(above.Tag ?? above.Class)" @onclick="() => Open(above)">@above.Name</button>
-                }
+            NumberMap chances = target.IsLoose ? workspace.Spawn.LooseChances : workspace.Spawn.Chances;
+            KeyValuePair<string, double>? used = LootMatching.Nearest(chances, tag);
+            bool own = string.Equals(used?.Key, tag, StringComparison.OrdinalIgnoreCase);
+            KeyValuePair<string, double>? wider = own ? LootMatching.Nearest(chances, tag.LastIndexOf('.') is var dot and > 0 ? tag[..dot] : string.Empty) : used;
+            <div class="verdict">
+                <div class="row-line"><strong>🎲 Spawns</strong><ChanceInput Own="@(own ? used!.Value.Value : null)" Above="@(wider?.Value ?? 0)" From="@(wider is { } from ? $"{Looks.KindName(from.Key)}'s chance" : "never")" Label="Chance to spawn" ValueChanged="value => SetChance(chances, own ? used!.Value.Key : tag, value)" /></div>
+                <span class="hint">Before the boost of the place it is in.</span>
             </div>
         }
 
-        @if (profile is null)
-        {
-            <p class="hint">No profile of its own: it uses what is shown below.</p>
-            <button class="quiet add-row" @onclick="() => Create(contents, target)">+ Create a profile</button>
-        }
-        else
-        {
-            <div class="field">
-                <label for="profile-name">Name</label>
-                <input id="profile-name" value="@profile.Name" @onchange="args => Rename(profile, args.Value as string)" />
-            </div>
-            @foreach (ProfileProblem problem in ContentProfiles.Validate(contents, workspace.GameData.Roll).Where(problem => ReferenceEquals(problem.Profile, profile)))
+        <div class="row-line inside-head">
+            <h3>🎁 What's inside</h3>
+            @if (profile is null)
             {
-                <p class="warning">The server refuses this: @problem.Message.</p>
+                <button type="button" class="primary" @onclick="() => Edit(() => contents.AddProfile(target.NewName(contents), target.Tag, target.Class))">✏️ Change it for this kind</button>
             }
-        }
-
-        <datalist id="profile-drop-tags">
-            @foreach (string tag in ProfileTarget.DropTags(workspace.GameData.Roll))
+            else
             {
-                <option value="@tag"></option>
-            }
-        </datalist>
-
-        <h3>Items</h3>
-        <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Only" Items="items" Tiers="tiers" DropTagList="profile-drop-tags" />
-        <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Weights" Items="items" Tiers="tiers" DropTagList="profile-drop-tags" />
-        <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Add" Items="items" Tiers="tiers" DropTagList="profile-drop-tags" />
-
-        <h3>Tiers</h3>
-        <div class="settings-grid">
-            @foreach (string tier in tiers)
-            {
-                double? own = profile?.Tiers.Get(tier);
-                <div class="setting-row">
-                    <span>@tier</span>
-                    <span class="setting-value">
-                        @if (own is not null)
-                        {
-                            <NumberInput Value="own" Optional="true" Min="0" Label="@($"Multiplier of tier {tier}")" Title="Multiplier on the tier's weight; clear to inherit"
-                                         ValueChanged="value => SetTier(profile!, tier, value)" />
-                            <button class="quiet remove" title="Inherit" @onclick="() => SetTier(profile!, tier, null)">✕</button>
-                        }
-                        else
-                        {
-                            <span class="inherited" title="@(inherited.Tiers.TryGetValue(tier, out ProfileValue<double>? tierFrom) ? $"From {tierFrom.Profile.Name}" : "No multiplier: 1")">×@Display.Number(inherited.TierMultiplier(tier))</span>
-                            @if (profile is not null)
-                            {
-                                <button class="quiet add" title="Give this profile its own multiplier" @onclick="() => SetTier(profile, tier, inherited.TierMultiplier(tier))">+</button>
-                            }
-                        }
-                    </span>
-                </div>
+                <button type="button" class="quiet remove" title="Forget what was set for this kind" @onclick="() => Edit(() => contents.RemoveProfile(profile))">↺ Same as the wider kind</button>
             }
         </div>
-
-        @if (!target.IsLoose)
+        @if (inherited.Chain.Count > 0)
         {
-            <h3>Stacks</h3>
-            <div class="setting-row">
-                <label for="profile-first-tier">First stack tier</label>
-                <select id="profile-first-tier" class="tier-select" disabled="@(profile is null)" @onchange="args => SetFirstTier(profile!, args.Value as string)">
-                    <option value="@InheritValue" selected="@(profile?.SetsFirstStackTier != true)">inherit: @FirstTierText(inherited, contents)</option>
-                    <option value="@OffValue" selected="@(profile is { SetsFirstStackTier: true, FirstStackTier: null })">off</option>
-                    @foreach (string tier in tiers)
-                    {
-                        <option value="@tier" selected="@(profile is { SetsFirstStackTier: true } && profile.FirstStackTier == tier)">@tier</option>
-                    }
-                </select>
-            </div>
-            <div class="setting-row">
-                <label>Stacks</label>
-                @if (profile?.Stacks is { } stacks)
+            <div class="chips"><span class="hint">@(profile is null ? "Same as" : "Starts from")</span>
+                @foreach (LootProfile wider in inherited.Chain)
                 {
-                    <span class="range">
-                        <NumberInput Value="stacks.Min" Integer="true" Min="0" Label="Fewest stacks" ValueChanged="value => SetStacks(profile, value, stacks.Max, minChanged: true)" />
-                        <span>to</span>
-                        <NumberInput Value="stacks.Max" Integer="true" Min="0" Label="Most stacks" ValueChanged="value => SetStacks(profile, stacks.Min, value, minChanged: false)" />
-                        <button class="quiet remove" title="Inherit" @onclick="() => Edit(profile.RemoveStacks)">✕</button>
-                    </span>
-                }
-                else
-                {
-                    <span class="setting-value">
-                        <span class="inherited stacks-inherited" title="@(inherited.Stacks is { } stacksFrom ? $"From {stacksFrom.Profile.Name}" : "The pool's range, else the contents file's targets; capped by slots")">
-                            @(inherited.Stacks is { } stacksRange ? Range(stacksRange.Value) : "pool's")
-                        </span>
-                        @if (profile is not null)
-                        {
-                            CountRange start = inherited.Stacks?.Value ?? ContentTargets(workspace.Contents);
-                            <button class="quiet add" title="Give this profile its own number of stacks" @onclick="() => Edit(() => profile.SetStacks(start.Min, start.Max))">+</button>
-                        }
-                    </span>
+                    <button type="button" class="chip link" title="@(wider.Tag ?? wider.Class)" @key="wider" @onclick="() => Open(wider)">@wider.Name</button>
                 }
             </div>
-            <ProfileExtraEditor Session="Session" Profile="profile" Inherited="inherited" Root="contents" DropTagList="profile-drop-tags" />
         }
-        else
+        else if (profile is null)
         {
-            <p class="hint">Loose item sockets hold one stack: the first stack tier, the number of stacks and the extra stack do not apply.</p>
+            <p class="hint">Nothing special yet: the usual loot of its category.</p>
         }
-
         @if (profile is not null)
         {
-            <button class="quiet remove add-row" @onclick="() => Delete(contents, profile)">Delete the profile</button>
+            @foreach (ProfileProblem problem in ContentProfiles.Validate(contents, workspace.GameData.Roll).Where(problem => ReferenceEquals(problem.Profile, profile)))
+            {
+                <p class="warning">⚠️ The server refuses this: @problem.Message.</p>
+            }
+        }
+
+        @if (profile is not null || inherited.Only is not null)
+        {
+            <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Only" Items="items" Tiers="tiers" />
+        }
+        @if (profile is not null || inherited.Weights.Count > 0)
+        {
+            <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Weights" Items="items" Tiers="tiers" />
+        }
+        @if (profile is not null || inherited.Additions.Count > 0)
+        {
+            <ProfileMatchEditor Session="Session" Profile="profile" Inherited="inherited" Kind="ProfileList.Add" Items="items" Tiers="tiers" />
+        }
+        @if (profile is not null || inherited.Tiers.Count > 0)
+        {
+            <GroupCard Title="Rarity mix" Icon="🏆" Help="How much more or less often each rarity is drawn. 1 is the usual">
+                <div class="tier-rows">
+                    @foreach (string tier in tiers)
+                    {
+                        double? ownTier = profile?.Tiers.Get(tier);
+                        double usual = inherited.TierMultiplier(tier);
+                        <div class="tier-row @(ownTier is null ? "from-above" : null)" @key="tier">
+                            <span>@ContentOddsPanel.TierIcon(tier) @tier</span>
+                            <span class="bar" style="--share:@Looks.Css(Math.Min(100, (ownTier ?? usual) * 33.3))%"></span>
+                            @if (profile is not null)
+                            {
+                                <span class="times">×</span>
+                                <NumberInput Class="tile-input small" Value="ownTier" Optional="true" Min="0" Placeholder="@Display.Number(usual)" Label="@($"How much more often {tier}")" Title="Empty: like the wider kind" ValueChanged="value => SetTier(profile, tier, value)" />
+                            }
+                            else
+                            {
+                                <span class="share-text">×@Display.Number(usual)</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </GroupCard>
+        }
+        @if (!target.IsLoose && (profile is not null || inherited.Stacks is not null || inherited.FirstStackTier is not null))
+        {
+            <GroupCard Title="How much" Icon="📚" Help="How many different stacks are inside">
+                <div class="row-line"><span>Stacks</span>
+                    @if (profile is null)
+                    {
+                        <strong>@(inherited.Stacks is { } stacksFrom ? Range(stacksFrom.Value) : "As usual")</strong>
+                    }
+                    else
+                    {
+                        <CountInput Min="profile.Stacks?.Min" Max="profile.Stacks?.Max" Optional="true" Placeholder="@(inherited.Stacks is { } above ? Range(above.Value) : "usual")" Label="stacks" Changed="range => SetStacks(profile, range)" />
+                    }
+                </div>
+                <div class="row-line"><span title="The first stack is always of this rarity">Always one</span>
+                    <select class="tier-select" aria-label="Rarity of the first stack" disabled="@(profile is null)" @onchange="args => SetFirstTier(profile!, args.Value as string)">
+                        <option value="@InheritValue" selected="@(profile?.SetsFirstStackTier != true)">As usual (@FirstTierText(inherited, contents))</option>
+                        <option value="@OffValue" selected="@(profile is { SetsFirstStackTier: true, FirstStackTier: null })">No, any rarity</option>
+                        @foreach (string tier in tiers)
+                        {
+                            <option value="@tier" selected="@(profile is { SetsFirstStackTier: true } && profile.FirstStackTier == tier)">@ContentOddsPanel.TierIcon(tier) @tier</option>
+                        }
+                    </select>
+                </div>
+            </GroupCard>
+        }
+        @if (!target.IsLoose && (profile is not null || inherited.SetsExtraStack))
+        {
+            <ProfileExtraEditor Session="Session" Profile="profile" Inherited="inherited" Root="contents" />
+        }
+        @if (profile is not null)
+        {
+            <GroupCard Title="Technical details" Icon="🧷" Folded="true">
+                <div class="field">
+                    <label for="profile-name">Name in the file</label>
+                    <input id="profile-name" value="@profile.Name" @onchange="args => Rename(contents, profile, args.Value as string)" />
+                </div>
+                <p class="hint">@target.Text</p>
+            </GroupCard>
         }
     </section>
 }
@@ -148,13 +148,11 @@
 
     private static string Range(CountRange range) => range.Min == range.Max ? Display.Number(range.Min) : $"{Display.Number(range.Min)}–{Display.Number(range.Max)}";
 
-    // The contents file's weighted container targets as a range, to start a profile's own number of stacks from.
-    private static CountRange ContentTargets(LootContentsDocument contents) =>
-        contents.TargetStacks.Count == 0 ? new CountRange(1, 1) : new CountRange(contents.TargetStacks.Min(target => target.Target), contents.TargetStacks.Max(target => target.Target));
+    private static string FirstTierText(MergedProfile inherited, LootContentsDocument contents) => (inherited.FirstStackTier is { } from ? from.Value : contents.FirstStackTier) ?? "any rarity";
 
-    private static string FirstTierText(MergedProfile inherited, LootContentsDocument contents) => inherited.FirstStackTier is { } from
-        ? $"{from.Value ?? "off"} (from {from.Profile.Name})"
-        : contents.FirstStackTier ?? "off";
+    private string Kind(ProfileTarget target) => target.Tag is null ? "Containers that look like this"
+        : target.IsLoose ? $"{Looks.Number(Session.Map is { } map ? LootMatching.LooseIndicesWithTag(map, target.Tag).Length : 0)} spots on this map"
+        : $"{Looks.Number(Session.TagCounts.GetValueOrDefault(target.Tag))} on this map";
 
     private void Edit(Action change)
     {
@@ -186,14 +184,23 @@
         }
     }
 
-    private void Create(LootContentsDocument contents, ProfileTarget target) => Edit(() => contents.AddProfile(target.NewName(contents), target.Tag, target.Class));
+    private void SetChance(NumberMap chances, string tag, double? value) => Edit(() =>
+    {
+        if (value is { } set)
+        {
+            chances.Set(tag, set);
+        }
+        else
+        {
+            chances.Remove(tag);
+        }
+    });
 
-    private void Delete(LootContentsDocument contents, LootProfile profile) => Edit(() => contents.RemoveProfile(profile));
-
-    private void Rename(LootProfile profile, string? text)
+    // Names tell the profiles apart, so two never share one.
+    private void Rename(LootContentsDocument contents, LootProfile profile, string? text)
     {
         string name = text?.Trim() ?? string.Empty;
-        if (name.Length > 0 && name != profile.Name)
+        if (name.Length > 0 && contents.Profiles.All(other => other.Name != name))
         {
             Edit(() => profile.Name = name);
         }
@@ -227,11 +234,15 @@
         }
     });
 
-    private void SetStacks(LootProfile profile, double? min, double? max, bool minChanged)
+    private void SetStacks(LootProfile profile, (int Min, int Max)? range) => Edit(() =>
     {
-        if (RuleLootEditor.Range(min, max, minChanged) is { } range)
+        if (range is { } set)
         {
-            Edit(() => profile.SetStacks(range.Min, range.Max));
+            profile.SetStacks(set.Min, set.Max);
         }
-    }
+        else
+        {
+            profile.RemoveStacks();
+        }
+    });
 }

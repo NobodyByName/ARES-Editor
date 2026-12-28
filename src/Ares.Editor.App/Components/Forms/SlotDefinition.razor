@@ -1,0 +1,49 @@
+@* How a slot or container of the inventory is defined: what fits, how many, what is in it by default. *@
+@{
+    JsonObject? config = JsonEdit.Group(Definition, "slotConfig");
+}
+<GroupCard Title="@(Title ?? Scope.Names.Of(JsonEdit.Id(Definition, "gameAssetId")).Name)" Icon="@Icon" Folded="Folded" Wide="@Folded" Note="@Note(config)">
+    @if (config is not null)
+    {
+        <JsonForm Node="config" Path="@(["definitions", "slotConfig"])" Skip="@([.. s_lists, .. s_links])" />
+        @foreach (string list in s_lists.Where(name => name != "discriminator" && config.ContainsKey(name)))
+        {
+            <h3>@(list == "slotAssetIDs" ? "Its slots" : "What fits")</h3>
+            <IdBag Owner="config" Name="@list" Limit="24" />
+        }
+        @if (s_links.Any(config.ContainsKey))
+        {
+            <Internals Node="config" Path="@(["definitions", "slotConfig"])" Names="@s_links" Title="Linked slot" />
+        }
+    }
+    <Internals Node="Definition" Path="@(["definitions"])" Skip="@(["slotConfig", "upgrade"])" />
+</GroupCard>
+
+@code {
+    private static readonly string[] s_lists = ["slotAssetIDs", "allowedSlotAssetIds", "discriminator"];
+    private static readonly string[] s_links = ["slotAssetId", "defaultSlotAssetId"];
+
+    /// <summary>The definition.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Definition { get; set; } = null!;
+
+    /// <summary>The title, in place of the slot's name.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>An emoji.</summary>
+    [Parameter]
+    public string Icon { get; set; } = "🔲";
+
+    /// <summary>Whether it starts folded.</summary>
+    [Parameter]
+    public bool Folded { get; set; } = true;
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private static string? Note(JsonObject? config) => JsonEdit.Number(config, "numberOfSlots") is { } slots ? Display.Count((int)slots, "slot")
+        : JsonEdit.List(config, "allowedSlotAssetIds") is { Count: > 1 } allowed ? $"{Display.Count(allowed.Count, "item")} fit" : null;
+}

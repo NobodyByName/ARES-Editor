@@ -182,9 +182,14 @@ public static class LootMatching
         return Nearest(spawn.Chances, tag);
     }
 
-    // The entry of a tag in a map of chances by tag, else of its nearest parent, keys compared without case.
-    private static KeyValuePair<string, double>? Nearest(NumberMap map, string tag)
+    /// <summary>The entry of a tag in a map of chances by tag, else of its nearest parent, keys compared without case.</summary>
+    /// <param name="map">The chances, of containers or of loose item sockets.</param>
+    /// <param name="tag">The tag.</param>
+    /// <returns>The key and its chance, or null when no entry applies.</returns>
+    public static KeyValuePair<string, double>? Nearest(NumberMap map, string tag)
     {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(tag);
         KeyValuePair<string, double>[] chances = [.. map];
         for (string current = tag; current.Length > 0; current = current.LastIndexOf('.') is var dot and > 0 ? current[..dot] : string.Empty)
         {

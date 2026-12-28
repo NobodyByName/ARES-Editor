@@ -1,0 +1,54 @@
+@* What a trader offer or an upgrade costs: exact items, or any of some items up to a value. Keeps costPackage the same. *@
+@if (JsonEdit.Group(Holder, "cost") is { } cost)
+{
+    bool byValue = JsonEdit.Text(cost, "discriminant") == OfferEdit.ScrapValue;
+    <div class="cost">
+        @* Only offers can be paid either way. *@
+        @if (Holder.ContainsKey("offerId"))
+        {
+            <span class="choices small">
+                <button type="button" class="@(byValue ? null : "on")" title="Exact items" @onclick="() => Switch(false)">📦 Items</button>
+                <button type="button" class="@(byValue ? "on" : null)" title="Any of these items, up to a value" @onclick="() => Switch(true)">⚖️ Value</button>
+            </span>
+        }
+        @if (byValue)
+        {
+            <span class="tile currency"><span class="tile-icon">🪙</span>
+                <NumberInput Class="tile-input wide" Integer="true" Min="0" Label="Value" Value="@JsonEdit.Number(cost, "value")" ValueChanged="@(value => Scope.Edit(() => JsonEdit.Set(cost, "value", value ?? 0)))" />
+            </span>
+            <span class="hint">worth of any of</span>
+            @if (JsonEdit.List(cost, "itemIds") is not { Count: > 0 } && JsonEdit.List(cost, "itemTags") is not { Count: > 0 })
+            {
+                <span class="missing">⚠️ Needs an item</span>
+            }
+            <IdBag Owner="cost" Name="itemIds" />
+        }
+        else
+        {
+            <ItemBag Owner="cost" Name="itemAmounts" Changed="() => OfferEdit.SyncCostPackage(Holder)" Label="Cost" Required="true" Most="Most" />
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The object with <c>cost</c> and <c>costPackage</c>.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Holder { get; set; } = null!;
+
+    /// <summary>The most kinds of item it can cost, or null.</summary>
+    [Parameter]
+    public int? Most { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private void Switch(bool byValue)
+    {
+        if (byValue != (JsonEdit.Text(JsonEdit.Group(Holder, "cost"), "discriminant") == OfferEdit.ScrapValue))
+        {
+            Scope.Edit(() => OfferEdit.SetPayment(Holder, byValue));
+        }
+    }
+}

@@ -81,8 +81,8 @@ public sealed record ContentOdds(
         if (classes.Length == 0)
         {
             return Empty(container.Source == LootContainerSource.Spawner
-                ? "No enabled spawner class is a container the server serves, so nothing is placed."
-                : "No class of it is a container the server serves.", rolls.Problems);
+                ? "None of the kinds it draws from is turned on, so nothing is placed."
+                : "Nothing to search here: it is not a container the server fills.", rolls.Problems);
         }
 
         if (classes.All(entry => entry.Weight <= 0))

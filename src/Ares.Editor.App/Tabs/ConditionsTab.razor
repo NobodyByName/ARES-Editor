@@ -1,0 +1,79 @@
+@inherits TabBase
+@* What runs on each map: a timetable to paint conditions on, one row per map and one cell per turn. *@
+<Scoped Session="Session" FileName="map-conditions.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        int shift = Whole(root, "dailyShift", 0);
+        ConditionClock clock = new(Whole(root, "turnMinutes", 60), shift, Whole(root, "utcOffsetHours", 0));
+    }
+    <JsonForm Node="root" Skip="@(["maps", "placeholders"])" />
+    <div class="palette" role="radiogroup" aria-label="What to paint">
+        <button type="button" class="paint @(_brush is null ? "on" : null)" @onclick="() => _brush = null">🧽 Nothing</button>
+        @foreach (MapCondition condition in MapConditions.All)
+        {
+            <button type="button" class="paint @(_brush == condition.Key ? "on" : null)" style="--tint:@condition.Color" title="@condition.Key" @onclick="() => _brush = condition.Key">@condition.Icon @condition.Name</button>
+        }
+    </div>
+    <p class="hint">🖌️ Pick a condition, then click the hours it should run. This is today's timetable@(shift > 0 ? $"; tomorrow everything runs {Display.Count(shift, "slot")} later" : null).</p>
+    @foreach ((string key, JsonNode? node) in JsonEdit.Group(root, "maps") ?? [])
+    {
+        JsonObject map = (JsonObject)node!;
+        <GroupCard @key="key" Title="@FormShapes.Label(Names, key, Words.Of(key))" Icon="" Wide="true">
+            @foreach ((string member, string title, string help) in s_rows)
+            {
+                if (JsonEdit.List(map, member) is not { } turns)
+                {
+                    continue;
+                }
+
+                TimeSpan?[] starts = clock.StartsOn(s_now(), turns.Count);
+                int current = clock.EntryAt(s_now(), turns.Count);
+                <div class="timetable-row">
+                    <span class="timetable-title" title="@help">@title</span>
+                    <div class="timetable">
+                        @foreach (int position in Enumerable.Range(0, turns.Count).OrderBy(position => starts[position] ?? TimeSpan.MaxValue))
+                        {
+                            MapCondition? condition = turns[position]?.ToString() is { } running ? MapConditions.Of(running) : null;
+                            string time = turns.Count == 1 ? "Always" : starts[position]?.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "later";
+                            <button type="button" class="turn @(condition is null ? "plain" : null) @(position == current ? "now" : null)" style="@(condition is null ? null : $"--tint:{condition.Color}")"
+                                    title="@time · @(condition?.Name ?? (member == Regular ? "Plain raid" : "Nothing"))" @onclick="() => scope.Edit(() => Paint(turns, position))">
+                                <span class="turn-icon">@(condition?.Icon ?? "·")</span>
+                                <span class="turn-time">@time</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+            <div class="timetable-row">
+                <span class="timetable-title" title="Conditions the map has, but which take no turns">🎟️ On request</span>
+                @if (JsonEdit.List(map, "offRotation") is { } extra)
+                {
+                    <ConditionBag List="extra" />
+                }
+                else
+                {
+                    <button type="button" class="add-tile" @onclick="@(() => scope.Edit(() => map["offRotation"] = new JsonArray()))">＋ Add</button>
+                }
+            </div>
+        </GroupCard>
+    }
+    @if (JsonEdit.List(root, "placeholders") is { } placeholders)
+    {
+        <GroupCard Title="Not playable yet (their turns stay plain)" Icon="🚧" Wide="true"><ConditionBag List="placeholders" /></GroupCard>
+    }
+</Scoped>
+
+@code {
+    private const string Regular = "regular";
+
+    private static readonly Func<DateTimeOffset> s_now = () => DateTimeOffset.UtcNow;
+
+    private static readonly (string Member, string Title, string Help)[] s_rows =
+        [(Regular, "🎮 Normal raid", "What the map's normal raid is, turn after turn"), ("optional", "✨ Second raid", "A second raid offered next to the normal one, turn after turn")];
+
+    private string? _brush = "NightRaid";
+
+    private static int Whole(JsonObject root, string name, int missing) => (int)(JsonEdit.Number(root, name) ?? missing);
+
+    private void Paint(JsonArray turns, int index) => turns[index] = _brush is null ? null : JsonValue.Create(_brush);
+}

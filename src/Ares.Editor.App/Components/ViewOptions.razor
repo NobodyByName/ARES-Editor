@@ -1,160 +1,135 @@
-@* The "View" box over the 3D view: the map geometry's state, X-ray containers, the data layers, the loose item sockets,
-   the loot value areas and the loot placement limiters. *@
+@* The buttons over the 3D view: each opens what the view shows of one thing (see-through containers, items lying around,
+   valuable places, limit zones, map conditions). *@
 @implements IDisposable
 @inject GeometrySession Geometry
 @inject SceneOptions Options
 
-<details class="scene-options card" open>
-    <summary>View</summary>
-    <div class="scene-options-body">
-        @if (Geometry.StatusLine() is { } status)
+<div class="view-tools" role="toolbar" aria-label="What the map shows">
+    @Tool(ViewTool.Xray, "👁️", "See containers through walls", Options.XrayMode != XrayMode.Off)
+    @if (Session.Map is { LooseItemSockets.Count: > 0 })
+    {
+        @Tool(ViewTool.Loose, "💎", "Items lying around", Options.LooseSocketsVisible || Options.NatureSocketsVisible)
+    }
+    @if (Session.Map is { Areas.Count: > 0 })
+    {
+        @Tool(ViewTool.Areas, "🔥", "Valuable places", Options.AreasVisible)
+    }
+    @if (Session.Map is { Limiters.Count: > 0 })
+    {
+        @Tool(ViewTool.Limiters, "🚧", "Limit zones", Options.LimitersVisible)
+    }
+    @if (Geometry.Geometry is { DataLayers.Count: > 0 })
+    {
+        @Tool(ViewTool.Layers, "🌩️", "Map conditions", Geometry.VisibleLayers().Length > 0)
+    }
+</div>
+@if (Geometry.Problem is { } problem)
+{
+    <div class="view-note warning">⚠️ @problem</div>
+}
+else if (Geometry.Geometry?.BuildWarning is { } warning)
+{
+    <div class="view-note warning">⚠️ @warning</div>
+}
+@if (_open is { } tool)
+{
+    <div class="view-panel card" @key="tool">
+        @switch (tool)
         {
-            <p class="hint">@status</p>
-        }
-        @if (Geometry.Problem is { } problem)
-        {
-            <div class="warning">@problem</div>
-        }
-        @if (Geometry.Geometry?.BuildWarning is { } warning)
-        {
-            <div class="warning">@warning</div>
-        }
-
-        <div class="options-group">
-            <span class="field-label">X-ray containers</span>
-            <select aria-label="X-ray containers" value="@Options.XrayMode" @onchange="OnXrayModeChanged">
-                <option value="@XrayMode.Off">Off: walls hide them</option>
-                <option value="@XrayMode.Near">Within a distance of the camera</option>
-                <option value="@XrayMode.All">All, through walls</option>
-            </select>
-            @if (Options.XrayMode == XrayMode.Near)
-            {
-                <div class="xray-distance" title="Containers closer to the camera than this show through walls and floors">
-                    <input type="range" min="0" max="@SceneOptions.XraySliderSteps" step="1" value="@Options.XraySliderPosition"
-                           aria-label="X-ray distance" @oninput="OnXrayDistanceInput" />
-                    <span class="xray-distance-value">@Display.Number(Options.XrayDistance) m</span>
-                </div>
-            }
-        </div>
-
-        @if (Geometry.Geometry is { DataLayers.Count: > 0 } geometry)
-        {
-            <details class="options-sub">
-                <summary>Data layers <span class="count" title="Shown data layers">@Geometry.VisibleLayers().Length / @geometry.DataLayers.Count</span></summary>
-                <p class="hint">Map conditions; the base map is always shown.</p>
-                <div class="options-scroll">
-                    @* Most placed bodies first. *@
-                    @foreach (int layer in Enumerable.Range(0, geometry.DataLayers.Count)
-                                  .OrderByDescending(index => geometry.DataLayers[index].PlacementCount)
-                                  .ThenBy(index => DataLayerNames.Label(geometry.DataLayers[index].Name), StringComparer.Ordinal))
+            case ViewTool.Xray:
+                <header><strong>👁️ See through walls</strong>@Close</header>
+                <span class="choices">
+                    @foreach ((XrayMode mode, string name) in s_xray)
                     {
-                        GeometryLayer entry = geometry.DataLayers[layer];
-                        <label class="check geometry-layer" title="@entry.Name">
-                            <input type="checkbox" checked="@Geometry.IsLayerVisible(layer)" @onchange="args => Geometry.SetLayerVisible(layer, args.Value is true)" />
-                            <span class="geometry-layer-name">@DataLayerNames.Label(entry.Name)</span>
-                            <span class="count" title="Placed bodies in this layer">@entry.PlacementCount</span>
-                        </label>
+                        <button type="button" class="@(mode == Options.XrayMode ? "on" : null)" @key="mode" @onclick="() => Options.SetXrayMode(mode)">@name</button>
                     }
-                </div>
-            </details>
-        }
-
-        @if (Session.Map is { LooseItemSockets.Count: > 0 } looseMap)
-        {
-            int nature = LooseSocketDisplay.NatureCount(looseMap);
-            <details class="options-sub" open>
-                <summary>Loose item sockets</summary>
-                <p class="hint">Spots for one item lying in the world, drawn as small diamonds.</p>
-                <label class="check geometry-layer" title="Loose item sockets on furniture, vehicles and other props">
-                    <input type="checkbox" checked="@Options.LooseSocketsVisible" @onchange="args => Options.SetLooseSocketsVisible(args.Value is true)" />
-                    <span class="swatch" style="background: @LooseSocketDisplay.PropColor.Css"></span>
-                    <span class="geometry-layer-name">Props</span>
-                    <span class="count">@(looseMap.LooseItemSockets.Count - nature)</span>
-                </label>
-                <label class="check geometry-layer" title="@($"Loose item sockets on trees, rocks and plants ({LooseItemSocket.NatureTag} and below)")">
-                    <input type="checkbox" checked="@Options.NatureSocketsVisible" @onchange="args => Options.SetNatureSocketsVisible(args.Value is true)" />
-                    <span class="swatch" style="background: @LooseSocketDisplay.NatureColor.Css"></span>
-                    <span class="geometry-layer-name">Nature</span>
-                    <span class="count">@nature</span>
-                </label>
-            </details>
-        }
-
-        @if (Session is { Map: { Areas.Count: > 0 } map, Workspace: { } workspace })
-        {
-            <details class="options-sub" open>
-                <summary>Loot value areas</summary>
-                <label class="check">
-                    <input type="checkbox" checked="@Options.AreasVisible" @onchange="args => Options.SetAreasVisible(args.Value is true)" />
-                    <span>Show areas</span>
-                </label>
-                <ul class="area-list">
+                </span>
+                @if (Options.XrayMode == XrayMode.Near)
+                {
+                    <div class="slider">
+                        <input type="range" min="0" max="@SceneOptions.XraySliderSteps" step="1" value="@Options.XraySliderPosition" style="--fill:@Looks.Css(Options.XraySliderPosition * 100d / SceneOptions.XraySliderSteps)%"
+                               aria-label="How near" @oninput="OnXrayDistanceInput" />
+                        <span class="unit">@Display.Number(Options.XrayDistance) m</span>
+                    </div>
+                }
+                break;
+            case ViewTool.Loose when Session.Map is { } map:
+                int nature = LooseSocketDisplay.NatureCount(map);
+                <header><strong>💎 Items lying around</strong>@Close</header>
+                @Switch("🛋️", "On furniture and props", LooseSocketDisplay.PropColor.Css, map.LooseItemSockets.Count - nature, Options.LooseSocketsVisible, Options.SetLooseSocketsVisible)
+                @Switch("🌳", "On trees, rocks and plants", LooseSocketDisplay.NatureColor.Css, nature, Options.NatureSocketsVisible, Options.SetNatureSocketsVisible)
+                break;
+            case ViewTool.Areas when Session is { Map: { } map, Workspace: { } workspace }:
+                <header><strong>🔥 Valuable places</strong><Toggle Value="Options.AreasVisible" Label="Show them" On="Shown" Off="Hidden" ValueChanged="on => Options.SetAreasVisible(on)" />@Close</header>
+                <div class="view-list">
                     @foreach (int index in AreaDisplay.ListOrder(map))
                     {
                         LootValueArea area = map.Areas[index];
-                        <li>
-                            <button class="area-row" title="@area.Actor @area.Name" @onclick="() => FlyToArea.InvokeAsync(index)">
-                                <span class="swatch" style="background: @AreaDisplay.Color(area.Value)"></span>
-                                <span class="area-name">@AreaDisplay.Name(area)</span>
-                                <span class="area-value">@area.Value @AreaDisplay.Multiplier(workspace.Spawn, area.Value)</span>
-                            </button>
-                        </li>
+                        <button type="button" class="legend-row" style="--tint:@AreaDisplay.Color(area.Value)" title="Fly there" @key="index" @onclick="() => FlyToArea.InvokeAsync(index)">
+                            @AreaDisplay.Icon(area.Value) <span>@AreaDisplay.Name(area)</span> <span class="count">@AreaDisplay.Multiplier(workspace.Spawn, area.Value)</span>
+                        </button>
                     }
-                    <li class="area-row unknown" title="Containers outside every area">
-                        <span class="swatch" style="background: @AreaDisplay.Color(LootArea.Unknown)"></span>
-                        <span class="area-name">Unknown (everywhere else)</span>
-                        <span class="area-value">@AreaDisplay.Multiplier(workspace.Spawn, LootArea.Unknown)</span>
-                    </li>
-                </ul>
-            </details>
-        }
-
-        @if (Session is { Map: { Limiters.Count: > 0 } limited, Workspace: { } limitedWorkspace })
-        {
-            <details class="options-sub" open="@(Options.HighlightedLimiter >= 0)">
-                <summary>Loot limiters <span class="count">@limited.Limiters.Count</span></summary>
-                <p class="hint">
-                    Zones that cap how many sockets of a tag get loot inside them@(limitedWorkspace.Spawn.Limiters ? "." : "; off in the spawn settings.")
-                </p>
-                <label class="check">
-                    <input type="checkbox" checked="@Options.LimitersVisible" @onchange="args => Options.SetLimitersVisible(args.Value is true)" />
-                    <span>Show limiters</span>
-                </label>
-                <ul class="area-list">
-                    @foreach (int index in LimiterDisplay.ListOrder(limited))
+                </div>
+                break;
+            case ViewTool.Limiters when Session is { Map: { } map, Workspace: { } workspace }:
+                <header><strong>🚧 Limit zones</strong><Toggle Value="Options.LimitersVisible" Label="Show them" On="Shown" Off="Hidden" ValueChanged="on => Options.SetLimitersVisible(on)" />@Close</header>
+                <p class="hint">@(workspace.Spawn.Limiters ? "Only so many containers of a kind spawn inside each." : "They are turned off under 🔥 Boosts.")</p>
+                <div class="view-list">
+                    @foreach (int index in LimiterDisplay.ListOrder(map))
                     {
-                        LootLimiter limiter = limited.Limiters[index];
+                        LootLimiter limiter = map.Limiters[index];
                         bool open = index == Options.HighlightedLimiter;
-                        <li>
-                            <button class="area-row @(open ? "open" : null)" title="@limiter.Id" @onclick="() => PickLimiterAsync(index)">
-                                <span class="swatch" style="background: @LimiterDisplay.Color"></span>
-                                <span class="area-name">@LimiterDisplay.Name(limited, limiter)</span>
-                                <span class="area-value">@Display.Count(limiter.Limits.Count(limit => !limit.Unlimited), "cap")</span>
+                        <div @key="index">
+                            <button type="button" class="legend-row @(open ? "open" : null)" title="Fly there" @onclick="() => PickLimiterAsync(index)">
+                                <span>@LimiterDisplay.Name(map, limiter)</span> <span class="count">@Display.Count(limiter.Limits.Count(limit => !limit.Unlimited), "cap")</span>
                             </button>
                             @if (open)
                             {
                                 <div class="limiter-details">
                                     <span class="muted">@LimiterDisplay.Shape(limiter)@(limiter.DataLayer is { } layer ? $"; only with {DataLayerNames.Label(layer)}" : string.Empty)</span>
-                                    <ul class="limit-list">
-                                        @foreach (LootLimit limit in limiter.Limits)
-                                        {
-                                            <li class="@(limit.Unlimited ? "unlimited" : null)" title="@limit.Tag">
-                                                <span class="limit-tag">@LimiterDisplay.ShortTag(limit.Tag)</span>
-                                                <span class="limit-cap">@LimiterDisplay.Cap(limit) · @Display.Count(LimiterDisplay.Sockets(limited, limiter, limit), "socket")</span>
-                                            </li>
-                                        }
-                                    </ul>
+                                    @foreach (LootLimit limit in limiter.Limits.Where(limit => !limit.Unlimited))
+                                    {
+                                        <span class="limit" title="@limit.Tag">@Looks.TagIcon(limit.Tag) @Words.OfTag(limit.Tag) <strong>@LimiterDisplay.Cap(limit)</strong> <span class="muted">of @LimiterDisplay.Sockets(map, limiter, limit)</span></span>
+                                    }
                                 </div>
                             }
-                        </li>
+                        </div>
                     }
-                </ul>
-            </details>
+                </div>
+                break;
+            case ViewTool.Layers when Geometry.Geometry is { } geometry:
+                <header><strong>🌩️ Map conditions</strong>@Close</header>
+                <p class="hint">What some raids add to the map.</p>
+                <div class="view-list">
+                    @* Most placed bodies first. *@
+                    @foreach (int layer in Enumerable.Range(0, geometry.DataLayers.Count).OrderByDescending(index => geometry.DataLayers[index].PlacementCount)
+                                  .ThenBy(index => DataLayerNames.Label(geometry.DataLayers[index].Name), StringComparer.Ordinal))
+                    {
+                        <div class="view-switch" title="@geometry.DataLayers[layer].Name" @key="layer">
+                            <span>@DataLayerNames.Label(geometry.DataLayers[layer].Name)</span>
+                            <Toggle Value="Geometry.IsLayerVisible(layer)" Label="@DataLayerNames.Label(geometry.DataLayers[layer].Name)" On="Shown" Off="Hidden" ValueChanged="on => Geometry.SetLayerVisible(layer, on)" />
+                        </div>
+                    }
+                </div>
+                break;
         }
     </div>
-</details>
+}
 
 @code {
+    private static readonly (XrayMode Mode, string Name)[] s_xray = [(XrayMode.Off, "Never"), (XrayMode.Near, "Nearby"), (XrayMode.All, "Always")];
+
+    private ViewTool? _open;
+
+    private enum ViewTool
+    {
+        Xray,
+        Loose,
+        Areas,
+        Limiters,
+        Layers,
+    }
+
     /// <summary>The editor session.</summary>
     [Parameter]
     [EditorRequired]
@@ -167,6 +142,8 @@
     /// <summary>Called with a limiter's position in <see cref="MapLoot.Limiters"/> when the operator opens it in the list.</summary>
     [Parameter]
     public EventCallback<int> FlyToLimiter { get; set; }
+
+    private RenderFragment Close => @<button type="button" class="quiet" aria-label="Close" @onclick="() => _open = null">✕</button>;
 
     public void Dispose()
     {
@@ -182,6 +159,16 @@
         Session.Changed += OnSessionChanged;
     }
 
+    private RenderFragment Tool(ViewTool tool, string icon, string title, bool active) =>
+        @<button type="button" class="view-tool @(active ? "active" : null) @(tool == _open ? "open" : null)" title="@title" aria-label="@title" aria-expanded="@(tool == _open ? "true" : "false")"
+                 @onclick="() => _open = tool == _open ? null : tool">@icon</button>;
+
+    private RenderFragment Switch(string icon, string name, string color, int count, bool on, Action<bool> set) =>
+        @<div class="view-switch">
+            <span><span class="swatch" style="background: @color"></span> @icon @name <span class="count">@Looks.Number(count)</span></span>
+            <Toggle Value="on" Label="@name" On="Shown" Off="Hidden" ValueChanged="set" />
+        </div>;
+
     // Opens a limiter (shown, drawn brighter, framed), or closes the open one.
     private async Task PickLimiterAsync(int index)
     {
@@ -196,14 +183,6 @@
         await FlyToLimiter.InvokeAsync(index);
     }
 
-    private void OnXrayModeChanged(ChangeEventArgs args)
-    {
-        if (Enum.TryParse(args.Value as string, out XrayMode mode))
-        {
-            Options.SetXrayMode(mode);
-        }
-    }
-
     private void OnXrayDistanceInput(ChangeEventArgs args)
     {
         if (int.TryParse(args.Value as string, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int position))
@@ -214,11 +193,16 @@
 
     private void OnGeometryChanged(GeometryChanges changes) => _ = InvokeAsync(StateHasChanged);
 
+    // A limiter shown from the inspector opens its list.
     private void OnOptionsChanged(SceneOptionChanges changes)
     {
         if (changes != SceneOptionChanges.AreaHighlight)
         {
-            _ = InvokeAsync(StateHasChanged);
+            _ = InvokeAsync(() =>
+            {
+                _open = (changes & SceneOptionChanges.LimiterHighlight) != SceneOptionChanges.None && Options.HighlightedLimiter >= 0 ? ViewTool.Limiters : _open;
+                StateHasChanged();
+            });
         }
     }
 

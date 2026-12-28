@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ares.Editor.Core.Content.Files;
 
 namespace Ares.Editor.Core.Content;
 
@@ -72,6 +73,21 @@ public abstract class ContentDocument : JsonObjectView
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw new EditorDataException($"Cannot read {full}: {error.Message}", error);
+        }
+    }
+
+    /// <summary>Builds the view of an open content file, which checks the members it knows.</summary>
+    /// <exception cref="EditorDataException">The file is not a valid file of its kind.</exception>
+    private protected static T View<T>(ContentFile file, Func<JsonObject, string, T> create)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        try
+        {
+            return file.Root is JsonObject root ? create(root, file.FilePath) : throw new JsonException("the file is not a JSON object");
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            throw new EditorDataException($"{file.FilePath} is not a valid content file: {error.Message}", error);
         }
     }
 

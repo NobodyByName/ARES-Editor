@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ares.Editor.Core.Content.Files;
 
 namespace Ares.Editor.Core.Content;
 
@@ -73,6 +74,12 @@ public sealed class LootContentsDocument : ContentDocument
     /// <returns>The document.</returns>
     /// <exception cref="EditorDataException">The file is missing, unreadable or not a valid contents file.</exception>
     public static LootContentsDocument Load(string path) => Read(path, (node, full) => new LootContentsDocument(node, full));
+
+    /// <summary>The view of an open content file; both edit the same values.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="EditorDataException">The file is not a valid file of its kind.</exception>
+    public static LootContentsDocument From(ContentFile file) => View(file, (node, full) => new LootContentsDocument(node, full));
 
     /// <summary>Appends a tier.</summary>
     /// <param name="name">The tier's name.</param>

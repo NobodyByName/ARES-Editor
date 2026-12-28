@@ -1,0 +1,59 @@
+@* A list of numbers: short ones as boxes (X, Y, Z for a place), long ones as a curve with its boxes. *@
+@if (List.Count > 6)
+{
+    <Curve Values="[.. List.Select(value => Units.Shown(JsonEdit.Number(value), Spec.Scale) ?? 0)]" />
+}
+<span class="number-list">
+    @for (int index = 0; index < List.Count; index++)
+    {
+        int position = index;
+        <span class="number-list-entry">
+            @if (Axis(position) is { } axis)
+            {
+                <span class="unit">@axis</span>
+            }
+            <NumberInput Class="tile-input" Label="@($"{Spec.Label} {position + 1}")" Value="Units.Shown(JsonEdit.Number(List[position]), Spec.Scale)"
+                         ValueChanged="value => Scope.Edit(() => JsonEdit.SetAt(List, position, Units.Stored(value ?? 0, Spec.Scale)))" />
+        </span>
+    }
+    @if (Spec.Unit is not null)
+    {
+        <span class="unit">@Spec.Unit</span>
+    }
+    @if (Resizable && Axis(0) is null)
+    {
+        <button type="button" class="quiet" title="Add a value" @onclick="() => Scope.Edit(() => List.Add(List.Count > 0 ? List[^1]!.DeepClone() : JsonEdit.New(0)))">＋</button>
+        <button type="button" class="quiet" title="Remove the last value" disabled="@(List.Count < 2)" @onclick="() => Scope.Edit(() => List.RemoveAt(List.Count - 1))">－</button>
+    }
+</span>
+
+@code {
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>How to show its numbers.</summary>
+    [Parameter]
+    [EditorRequired]
+    public FieldSpec Spec { get; set; } = null!;
+
+    /// <summary>The list's member name, which tells places and rotations.</summary>
+    [Parameter]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Whether values can be added and removed.</summary>
+    [Parameter]
+    public bool Resizable { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private string? Axis(int index) => List.Count != 3 ? null : Name switch
+    {
+        "rotation" => ((string[])["Pitch", "Yaw", "Roll"])[index],
+        "location" or "guardPoints" or "offset" or "position" => ((string[])["X", "Y", "Z"])[index],
+        _ => null,
+    };
+}

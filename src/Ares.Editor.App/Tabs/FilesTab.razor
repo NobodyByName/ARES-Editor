@@ -1,0 +1,41 @@
+@inherits TabBase
+@* Small content files that belong together, one card each. *@
+@foreach (string name in Tab.Files)
+{
+    (string icon, string title, string about) = Look(name);
+    <Scoped Session="Session" FileName="@name" Context="scope" @key="name">
+        <article class="file-card">
+            <span class="file-art" aria-hidden="true">@icon</span>
+            <div class="file-main">
+                <h2>@title @if (scope.File.IsDirty)
+                {
+                    <span class="dirty">●</span>
+                }</h2>
+                <p class="hint">@about</p>
+                <JsonForm Node="(JsonObject)scope.File.Root" />
+            </div>
+        </article>
+    </Scoped>
+}
+
+@code {
+    private static (string Icon, string Title, string About) Look(string file) => file switch
+    {
+        "arc-probes.json" => ("🛰️", "ARC probes", "Whether they land, and the ARCs that come for whoever breaches one"),
+        "landed-extractors.json" => ("⛏️", "Landed extractors", "The ARCs that come for whoever breaches an extractor of Close Scrutiny"),
+        "hidden-bunker.json" => ("🚪", "Hidden Bunker", "The ARCs a download calls. Launch tower boxes call theirs the same way"),
+        "emperor-beacons.json" => ("📡", "Emperor beacons", "The panels of Redirection, and the drops they call"),
+        "extraction-capsules.json" => ("🚀", "Extraction capsules", "When they leave, and what they do to raiders and ARCs"),
+        "flash-freezes.json" => ("🌨️", "Flash freezes", "The blizzards of Pendola Pass, and the warning before one"),
+        "distant-landings.json" => ("🌠", "Distant landings", "The huge landings of the last minutes, lights in the sky, smoke"),
+        "bridges.json" => ("🌉", "Bridges", "What their levers do, and how long to hold one"),
+        "mines.json" => ("🕳️", "Mines", "The mines raiders put down"),
+        "grappling-hook.json" => ("🪝", "Grappling Hook", "What each use costs"),
+        "carrying.json" => ("📦", "Carried objects", "What raiders carry in their hands"),
+        "downed-flare.json" => ("🧨", "Downed flare", "The flare of a downed raider"),
+        "bull-rush.json" => ("🐂", "Bull Rush", "How hard the skill pushes"),
+        "augment-skills.json" => ("🧬", "Augment skills", "What the skills of some augments do"),
+        "breach-items.json" => ("🚪", "Breach extras", "What the skill A Little Extra gives for a breach"),
+        _ => ("📄", Words.Of(Path.GetFileNameWithoutExtension(file)), file),
+    };
+}

@@ -1,48 +1,36 @@
-@* The spawn settings of loot-spawn.json besides the tag chances: area multipliers, group caps and limiters. Pointing at or
-   focusing an area multiplier highlights the areas of that loot value in the 3D view. *@
+@* How much more often containers spawn in the valuable places, and the limits on them. Pointing at a boost lights up its places. *@
 @inject SceneOptions Options
 
-<details class="side-section" open>
-    <summary>Spawn settings</summary>
-    @foreach (string problem in Spawn.Problems)
+@foreach (string problem in Spawn.Problems)
+{
+    <p class="warning">The server refuses this: @problem.</p>
+}
+<p class="hint">The chance of a container is multiplied by where it stands.</p>
+<div class="boosts">
+    @foreach (LootArea area in Enum.GetValues<LootArea>().OrderByDescending(area => area))
     {
-        <p class="warning">The server refuses this: @problem.</p>
+        string key = area.ToString();
+        double? own = Spawn.AreaMultipliers.Get(key);
+        double used = LootMatching.MultiplierOf(Spawn, area);
+        <div class="boost" style="--tint:@AreaDisplay.Color(area)" @key="area" @onmouseenter="() => Options.HighlightArea(area)" @onmouseleave="() => Options.HighlightArea(LootArea.Unknown)"
+             @onfocusin="() => Options.HighlightArea(area)" @onfocusout="() => Options.HighlightArea(LootArea.Unknown)">
+            <span class="big-icon">@AreaDisplay.Icon(area)</span>
+            <span class="boost-text"><strong>@AreaDisplay.Title(area)</strong><span class="hint">@Looks.Number(AreaCount(area)) containers here</span></span>
+            <span class="times">×</span>
+            <NumberInput Class="tile-input small" Value="own" Optional="true" Min="0" Placeholder="@Display.Number(used)" Label="@($"Boost of {AreaDisplay.Title(area)}")" Title="@(own is null ? "As much as everywhere else" : "Empty: as much as everywhere else")"
+                         ValueChanged="value => SetMultiplier(key, value)" />
+        </div>
     }
-    <div class="settings-grid">
-        <span class="field-label">Area multipliers</span>
-        @foreach (LootArea area in Enum.GetValues<LootArea>())
-        {
-            string key = area.ToString();
-            double? own = Spawn.AreaMultipliers.Get(key);
-            <div class="setting-row" @onmouseenter="() => Options.HighlightArea(area)" @onmouseleave="() => Options.HighlightArea(LootArea.Unknown)"
-                 @onfocusin="() => Options.HighlightArea(area)" @onfocusout="() => Options.HighlightArea(LootArea.Unknown)">
-                <span>@key</span>
-                <span class="count" title="Containers of this map in such areas">@AreaCount(area)</span>
-                <span class="setting-value">
-                    @if (own is not null)
-                    {
-                        <NumberInput Value="own" Optional="true" Min="0" Label="@($"{key} area multiplier")" Title="Factor on the tag chance; clear to use Unknown's"
-                                     ValueChanged="value => SetMultiplier(key, value)" />
-                        <button class="quiet remove" title="Remove the entry" @onclick="() => SetMultiplier(key, null)">✕</button>
-                    }
-                    else
-                    {
-                        <span class="inherited" title="No entry: uses Unknown's, else 1">@Display.Number(LootMatching.MultiplierOf(Spawn, area))</span>
-                        <button class="quiet add" title="Give this area its own multiplier" @onclick="() => SetMultiplier(key, LootMatching.MultiplierOf(Spawn, area))">+</button>
-                    }
-                </span>
-            </div>
-        }
-        <label class="check">
-            <input type="checkbox" checked="@Spawn.GroupCaps" @onchange="args => SetGroupCaps(args.Value is true)" />
-            <span>Group caps <span class="hint">(a container type's most per group applies to sockets)</span></span>
-        </label>
-        <label class="check">
-            <input type="checkbox" checked="@Spawn.Limiters" @onchange="args => SetLimiters(args.Value is true)" />
-            <span>Limiters <span class="hint">(the map's placement limiters cap their sockets)</span></span>
-        </label>
-    </div>
-</details>
+</div>
+<h3>Limits</h3>
+<div class="field-tile" title="A kind of container can say how many of a group of places may get one">
+    <span class="field-label">🗄️ At most a few per rack or room</span>
+    <Toggle Value="Spawn.GroupCaps" Label="Group caps" ValueChanged="SetGroupCaps" />
+</div>
+<div class="field-tile" title="Zones of the map that cap how many containers of a kind spawn inside them. See 🚧 on the map">
+    <span class="field-label">🚧 The map's own limit zones</span>
+    <Toggle Value="Spawn.Limiters" Label="Limiters" ValueChanged="SetLimiters" />
+</div>
 
 @code {
     /// <summary>The editor session.</summary>

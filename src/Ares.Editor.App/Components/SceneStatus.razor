@@ -1,15 +1,27 @@
-@* The line under the 3D view: the hovered container or loose item socket (id, tag, chance), else how to use the view. *@
+@* The line under the 3D view: the container or item place the pointer is on, or how far the map is loaded. *@
+@implements IDisposable
+@inject GeometrySession Geometry
 
-<div class="scene-status">
-    @if (Hovered() is { } hovered)
-    {
-        <span>@hovered</span>
-    }
-    else
-    {
-        <span class="muted">@Session.Map?.Name · @Session.Map?.Containers.Count containers · @Session.Map?.LooseItemSockets.Count loose item sockets · drag to orbit, right-drag to pan, scroll to zoom, click to select</span>
-    }
-</div>
+@if (Session.Map is { } map && _hovered >= 0 && _hovered < map.Containers.Count && _hovered < Session.Matches.Count)
+{
+    LootContainer container = map.Containers[_hovered];
+    string? tag = container.Tags.Count > 0 ? container.Tags[0] : null;
+    <div class="scene-status"><span>@(tag is null ? "📦" : Looks.TagIcon(tag))</span> <strong>@(tag is null ? "Container" : Words.OfTag(tag))</strong> <span class="badge">@Chance(Session.Matches[_hovered])</span>
+        @if (container.Area != LootArea.Unknown)
+        {
+            <span class="muted">@AreaDisplay.Icon(container.Area) @AreaDisplay.Title(container.Area)</span>
+        }
+    </div>
+}
+else if (Session is { Map: { } looseMap, Workspace: { } workspace } && _hoveredLoose >= 0 && _hoveredLoose < looseMap.LooseItemSockets.Count)
+{
+    LooseItemSocket socket = looseMap.LooseItemSockets[_hoveredLoose];
+    <div class="scene-status"><span>💎</span> <strong>@Words.OfTag(socket.Tag)</strong> <span class="badge">🎲 @Display.Percent(workspace.Match(socket).Chance)</span></div>
+}
+else if (Geometry.Geometry is null && Geometry.StatusLine() is { } status)
+{
+    <div class="scene-status">⏳ @status</div>
+}
 
 @code {
     private int _hovered = -1;
@@ -20,7 +32,7 @@
     [EditorRequired]
     public EditorSession Session { get; set; } = null!;
 
-    /// <summary>Shows a hovered container, or the usage line for -1.</summary>
+    /// <summary>Shows a hovered container, or none for -1.</summary>
     /// <param name="index">The container's position in the map, or -1.</param>
     public void Show(int index)
     {
@@ -33,7 +45,7 @@
         StateHasChanged();
     }
 
-    /// <summary>Shows a hovered loose item socket, or the usage line for -1 (when no container is hovered).</summary>
+    /// <summary>Shows a hovered loose item socket, or none for -1 (when no container is hovered).</summary>
     /// <param name="index">The socket's position in the map, or -1.</param>
     public void ShowLoose(int index)
     {
@@ -46,23 +58,16 @@
         StateHasChanged();
     }
 
-    private string? Hovered() =>
-        Session.Map is { } map && _hovered >= 0 && _hovered < map.Containers.Count && _hovered < Session.Matches.Count
-            ? Describe(map.Containers[_hovered], Session.Matches[_hovered])
-            : Session is { Map: { } looseMap, Workspace: { } workspace } && _hoveredLoose >= 0 && _hoveredLoose < looseMap.LooseItemSockets.Count
-                ? LooseSocketDisplay.Describe(looseMap.LooseItemSockets[_hoveredLoose], workspace.Match(looseMap.LooseItemSockets[_hoveredLoose]))
-                : null;
+    public void Dispose() => Geometry.Changed -= OnGeometryChanged;
 
-    private static string Describe(LootContainer container, ContainerMatch match)
+    protected override void OnInitialized() => Geometry.Changed += OnGeometryChanged;
+
+    private void OnGeometryChanged(GeometryChanges changes) => _ = InvokeAsync(StateHasChanged);
+
+    private static string Chance(ContainerMatch match) => match.Decision switch
     {
-        string tag = container.Tags.Count > 0 ? string.Join(", ", container.Tags) : "no tag";
-        string chance = match.Decision switch
-        {
-            SpawnDecision.Never => "never spawns",
-            SpawnDecision.GroupFill => "group fill",
-            SpawnDecision.SpawnerGroups => $"chance {Display.Percent(match.Chance ?? 0)} ({SpawnerChances.DefaultRound} raid)",
-            _ => $"chance {Display.Percent(match.Chance ?? 0)}",
-        };
-        return $"{container.Id} · {tag} · {chance}";
-    }
+        SpawnDecision.Never => "🚫 Never",
+        SpawnDecision.GroupFill => "🗄️ Filled together",
+        _ => $"🎲 {Display.Percent(match.Chance ?? 0)}",
+    };
 }

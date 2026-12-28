@@ -1,0 +1,75 @@
+@inherits TabBase
+@* What each workshop station crafts, station by station and level by level. *@
+<Scoped Session="Session" FileName="workshop-offers.json" Context="scope">
+    @{
+        JsonObject[] sellers = [.. ((JsonArray)scope.File.Root).OfType<JsonObject>()];
+        int shown = Math.Clamp(_seller, 0, sellers.Length - 1);
+        JsonArray offers = JsonEdit.List(sellers[shown], "offers") ?? [];
+        IReadOnlyList<GameThing> needs = NeedsOf(sellers);
+    }
+    <div class="side-layout">
+        <nav class="side-list" aria-label="Stations">
+            @foreach (IGrouping<string, (JsonObject Seller, int Index)> station in sellers.Select((seller, index) => (seller, index)).GroupBy(entry => Family(JsonEdit.Text(entry.seller, "name") ?? string.Empty)))
+            {
+                <div class="station @(station.Any(entry => entry.Index == shown) ? "on" : null)">
+                    <button type="button" class="station-name" @onclick="() => _seller = station.First().Index"><span class="big-icon">@IconOf(station.Key)</span> @station.Key</button>
+                    @if (station.Count() > 1)
+                    {
+                        <span class="levels">
+                            @foreach ((JsonObject seller, int index) in station)
+                            {
+                                <button type="button" class="@(index == shown ? "on" : null)" title="@JsonEdit.Text(seller, "name")" @onclick="() => _seller = index">@((JsonEdit.Text(seller, "name") ?? string.Empty).Split(' ')[^1])</button>
+                            }
+                        </span>
+                    }
+                </div>
+            }
+        </nav>
+        <div class="side-body">
+            <SearchBar @bind-Query="_query" Placeholder="Search recipes…">
+                <span class="count">@Display.Count(offers.Count, "recipe")</span>
+                <ThingPicker Things="Names.Book.Items" Class="primary" Label="New recipe" OnPick="thing => scope.Edit(() => offers.Add(NewRecipe(offers, thing)))" />
+            </SearchBar>
+            <div class="trades">
+                @foreach (JsonObject recipe in offers.OfType<JsonObject>().Where(offer => OfferSearch.Matches(Names, offer, _query)))
+                {
+                    <RecipeCard @key="recipe" Recipe="recipe" List="offers" Needs="needs" />
+                }
+            </div>
+        </div>
+    </div>
+</Scoped>
+
+@code {
+    private int _seller = 1;
+    private string _query = string.Empty;
+
+    private static string Family(string name) => name.Split(' ') is { Length: > 1 } words && words[^1].All(letter => letter is 'I' or 'V') ? string.Join(' ', words[..^1]) : name;
+
+    private static string IconOf(string station) => station switch
+    {
+        "Stations" => "🏗️",
+        "Workbench" => "🪚",
+        "Gunsmith" => "🔫",
+        "Gear Bench" => "🛡️",
+        "Refiner" => "⚗️",
+        "Medical Lab" => "🩺",
+        "Explosives Station" => "💣",
+        "Utility Station" => "🧰",
+        "Research Station" => "🔬",
+        "Blueprints" => "📘",
+        _ => "🔨",
+    };
+
+    private IReadOnlyList<GameThing> NeedsOf(IEnumerable<JsonObject> sellers) =>
+        [.. sellers.SelectMany(seller => JsonEdit.Objects(seller, "offers")).SelectMany(offer => JsonEdit.Objects(offer, "requiredItems")).Select(item => JsonEdit.Id(item, "gameAssetId")).Distinct().Select(Names.Of)];
+
+    private JsonObject NewRecipe(JsonArray offers, GameThing thing) => new()
+    {
+        ["offerId"] = JsonEdit.New(OfferEdit.NewId(Session.Workspace!.Library)),
+        ["title"] = thing.Name,
+        ["orderIndex"] = JsonEdit.New(offers.Count),
+        ["cost"] = OfferSearch.ItemsLikeLast(offers, "cost"),
+        ["rewards"] = new JsonArray(new JsonObject { ["gameAssetId"] = JsonEdit.New(thing.Id), ["amount"] = JsonEdit.New(1) }),
+    };
+}

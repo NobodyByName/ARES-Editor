@@ -1,76 +1,68 @@
-@* What the selected container or loose item socket holds when it spawns: the server's roll, drawn many times. *@
-
-@if (_rolling)
-{
-    <h3>Contents when it spawns</h3>
-    <p class="hint">Rolling the contents…</p>
-}
-else if (_odds is { } odds)
-{
-    <h3>Contents when it spawns</h3>
-    @foreach (string problem in odds.Problems)
+@* What the selected container or item place holds when it spawns: the server's roll, drawn many times. *@
+<GroupCard Title="What's inside" Icon="🎁" Help="@(_odds is { Rolls: > 0 } drawn ? $"Drawn {Looks.Number(drawn.Rolls)} times like the server does, with your unsaved changes" : null)">
+    @if (_rolling && _odds is null)
     {
-        <p class="hint contents-problem">@problem</p>
+        <p class="hint">🎲 Rolling…</p>
     }
-    @foreach (string warning in odds.Warnings)
+    else if (_odds is { } odds)
     {
-        <p class="hint contents-problem">@warning</p>
-    }
-    @if (odds.Note is { } note)
-    {
-        <p class="hint">@note</p>
-    }
-    else
-    {
-        <p class="derivation">
-            From @(odds.Pools.Count == 1 ? odds.Pools[0].Name : string.Join(", ", odds.Pools.Select(pool => $"{pool.Name} {Display.Percent(pool.Share)}"))).
+        @foreach (string problem in odds.Problems.Concat(odds.Warnings))
+        {
+            <p class="warning">⚠️ @problem</p>
+        }
+        @if (odds.Note is { } note)
+        {
+            <p class="hint">@note</p>
+        }
+        else
+        {
+            GroupOdds[] groups = [.. odds.Groups.Where(group => _group is null || group.Group == _group)];
+            ItemOdds[] items = [.. groups.SelectMany(group => group.Items).OrderByDescending(item => item.Chance)];
             @if (Loose is null)
             {
-                <span>Stacks: @string.Join(", ", odds.StackCounts.Select(count => $"{count.Name} {Display.Percent(count.Share)}")).</span>
-            }
-        </p>
-        <table class="grid-table contents-odds">
-            <thead><tr><th>From</th><th title="Share of rolls with at least one stack from it">Chance</th><th title="Average stacks from it per roll">Stacks</th></tr></thead>
-            <tbody>
-                @foreach (GroupOdds group in odds.Groups)
-                {
-                    bool open = _open.Contains(group.Group);
-                    <tr class="contents-group" @onclick="() => Toggle(group.Group)" title="Show or hide its items">
-                        <td><span class="contents-caret">@(open ? "▾" : "▸")</span> @group.Group <span class="muted">(@Display.Count(group.Items.Count, "item"))</span></td>
-                        <td>@Percent(group.Chance)</td>
-                        <td>@group.ExpectedStacks.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)</td>
-                    </tr>
-                    @if (open)
+                <div class="stack-counts" title="How many different stacks are inside">
+                    @foreach (OddsShare count in odds.StackCounts)
                     {
-                        @foreach (ItemOdds item in group.Items)
-                        {
-                            <tr class="contents-item">
-                                <td title="@(item.Added ? $"{item.Item}, added by a profile" : item.Item)">
-                                    @item.Label
-                                    @if (item.Added)
-                                    {
-                                        <span class="added-mark">added</span>
-                                    }
-                                </td>
-                                <td>@Percent(item.Chance)</td>
-                                <td class="muted">×@(item.MinAmount == item.MaxAmount ? item.MinAmount.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{item.MinAmount}–{item.MaxAmount}")</td>
-                            </tr>
-                        }
+                        <span class="stack-count" style="--share:@Looks.Css(count.Share * 100)%"><strong>@count.Name</strong> @(count.Name == "1" ? "stack" : "stacks") <span class="muted">@Percent(count.Share)</span></span>
                     }
+                </div>
+            }
+            @if (odds.Groups.Count > 1)
+            {
+                <div class="odds-groups">
+                    @foreach (GroupOdds group in odds.Groups)
+                    {
+                        (string icon, string name) = GroupName(group.Group);
+                        <button type="button" class="odds-group @(_group == group.Group ? "on" : null)" aria-pressed="@(_group == group.Group ? "true" : "false")" title="@($"In {Percent(group.Chance)} of them. Click to see only these")" @key="group.Group" @onclick="() => Pick(group.Group)">
+                            <span class="odds-name">@icon @name</span><span class="bar" style="--share:@Looks.Css(group.Chance * 100)%"></span><span class="share-text">@Percent(group.Chance)</span>
+                        </button>
+                    }
+                </div>
+            }
+            <div class="bag odds-items">
+                @foreach (ItemOdds item in items.Take(_all ? int.MaxValue : Shown))
+                {
+                    <ItemTile Thing="Session.Workspace!.Names.Of(item.Item)" @key="(item.Group, item.Item)">
+                        <span class="odds">@(item.MaxAmount > 1 ? $"×{(item.MinAmount == item.MaxAmount ? Display.Number(item.MinAmount) : $"{item.MinAmount}–{item.MaxAmount}")}" : null) <strong>@Percent(item.Chance)</strong>@(item.Added ? " ➕" : null)</span>
+                    </ItemTile>
                 }
-            </tbody>
-        </table>
-        <p class="hint">
-            Estimated from @odds.Rolls.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) draws of the server's roll with the current
-            (unsaved included) files, given that it spawns. Click a row for its items; the item column shows the stack sizes seen.
-        </p>
+                @if (items.Length > Shown)
+                {
+                    <button type="button" class="quiet" @onclick="() => _all = !_all">@(_all ? "Show less" : $"{items.Length - Shown} more…")</button>
+                }
+            </div>
+        }
     }
-}
+    @ChildContent
+</GroupCard>
 
 @code {
-    private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private const int Shown = 12;
+
     private ContentOdds? _odds;
     private bool _rolling;
+    private bool _all;
+    private string? _group;
     private (string? Id, int Revision) _computedFor;
 
     /// <summary>The editor session.</summary>
@@ -94,6 +86,10 @@ else if (_odds is { } odds)
     [Parameter]
     public LooseItemMatch? LooseMatch { get; set; }
 
+    /// <summary>What follows the items.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
@@ -105,7 +101,7 @@ else if (_odds is { } odds)
 
         if (key.Id != _computedFor.Id)
         {
-            _open.Clear();
+            (_group, _all, _odds) = (null, false, null);
         }
 
         _computedFor = key;
@@ -134,17 +130,44 @@ else if (_odds is { } odds)
         if (key == _computedFor)
         {
             (_odds, _rolling) = (odds, false);
+            _group = odds?.Groups.Any(group => group.Group == _group) == true ? _group : null;
         }
     }
 
-    private void Toggle(string group)
+    private void Pick(string group) => (_group, _all) = (_group == group ? null : group, false);
+
+    // The roll names a group by its tier, drop tag or item, after a prefix for those that are not from the usual tables.
+    private (string Icon, string Name) GroupName(string group)
     {
-        if (!_open.Remove(group))
+        (string prefix, string rest) = group.IndexOf(": ", StringComparison.Ordinal) is var at and > 0 ? (group[..at], group[(at + 2)..]) : (string.Empty, group);
+        (string icon, string name) = rest switch
         {
-            _open.Add(group);
-        }
+            "Rule list" => ("📜", "The rule's items"),
+            _ when rest.Contains('.') => (Looks.TagIcon(rest), Words.OfTag(rest)),
+            _ when rest.StartsWith("DA_", StringComparison.Ordinal) => (Looks.Icon(Session.Workspace!.Names.Of(rest)), Session.Workspace.Names.Of(rest).Name),
+            _ => (TierIcon(rest), rest),
+        };
+        return prefix switch
+        {
+            "Extra stack" => ("🎲", $"Bonus: {name}"),
+            "Added" => ("➕", name),
+            _ => (icon, name),
+        };
     }
 
-    // Percent with one decimal: the estimate is not finer than that.
-    private static string Percent(double chance) => (Math.Round(chance * 100, 1)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " %";
+    /// <summary>An emoji for a tier of the contents file.</summary>
+    /// <param name="tier">The tier's name.</param>
+    /// <returns>The emoji.</returns>
+    internal static string TierIcon(string tier) => tier switch
+    {
+        "Common" => "⚪",
+        "Uncommon" => "🟢",
+        "Rare" => "🔵",
+        "Epic" => "🟣",
+        "Legendary" => "🟡",
+        _ => Looks.TagIcon(tier),
+    };
+
+    // One decimal: the estimate is not finer than that.
+    private static string Percent(double chance) => Display.Number(Math.Round(chance * 100, 1)) + " %";
 }

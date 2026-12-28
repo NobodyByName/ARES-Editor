@@ -1,0 +1,54 @@
+@* What an ARC sees and hears, from above: its sight cone when idle and in combat, and the ranges it hears at. *@
+<figure class="radar">
+    <svg viewBox="-110 -110 220 220" role="img" aria-label="Senses from above">
+        @foreach ((string name, double range) in Rings)
+        {
+            <circle class="ring" r="@Looks.Css(Scaled(range))"><title>@FieldDescriber.Label(name): @Metres(range)</title></circle>
+        }
+        <path class="cone combat" d="@Cone(Angle("combat"), CombatSight)"><title>Sight in combat: @Metres(CombatSight)</title></path>
+        <path class="cone idle" d="@Cone(Angle("idle"), Sight)"><title>Sight when idle: @Metres(Sight)</title></path>
+        <circle class="self" r="4" />
+    </svg>
+    <figcaption>
+        <span class="key idle">👁️ @Metres(Sight), @Looks.Number(Angle("idle") * 2)°</span>
+        @if (Rings.Count > 0)
+        {
+            <span class="key ring">👂 up to @Metres(Rings.Max(ring => ring.Range))</span>
+        }
+    </figcaption>
+</figure>
+
+@code {
+    /// <summary>The ARC's <c>awareness</c>.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Awareness { get; set; } = null!;
+
+    private double Sight => JsonEdit.Number(Awareness, "sightRange") ?? 0;
+
+    private double CombatSight => JsonEdit.Number(Awareness, "combatSightRange") ?? Sight;
+
+    private List<(string Name, double Range)> Rings => [.. (JsonEdit.Group(JsonEdit.Group(Awareness, "hearing"), "ranges") ?? []).Where(member => JsonEdit.Number(member.Value) > 0).Select(member => (member.Key, JsonEdit.Number(member.Value)!.Value))];
+
+    // Ranges go from a few metres to hundreds, so distance is drawn by its square root.
+    private double Scaled(double range) => Math.Sqrt(Math.Max(0, range) / Math.Max(1, Math.Max(Math.Max(Sight, CombatSight), Rings.Select(ring => ring.Range).DefaultIfEmpty(1).Max()))) * 104;
+
+    private double Angle(string state) => JsonEdit.Number(JsonEdit.Group(Awareness, "sightHalfAngles"), state) ?? 0;
+
+    private static string Metres(double range) => $"{Looks.Number(Math.Round(range / 100))} m";
+
+    private string Cone(double halfAngle, double range)
+    {
+        double radius = Scaled(range);
+        if (halfAngle <= 0 || radius <= 0)
+        {
+            return string.Empty;
+        }
+
+        double angle = Math.Min(halfAngle, 179.9) * Math.PI / 180;
+        string x = Looks.Css(Math.Sin(angle) * radius);
+        string y = Looks.Css(-Math.Cos(angle) * radius);
+        string r = Looks.Css(radius);
+        return $"M0 0 L-{x} {y} A{r} {r} 0 {(halfAngle > 90 ? 1 : 0)} 1 {x} {y} Z";
+    }
+}

@@ -220,14 +220,18 @@ public sealed class MatchingTests : IDisposable
     }
 
     [Fact]
-    public void Saving_the_workspace_writes_the_edited_files()
+    public void Saving_the_workspace_writes_only_what_differs_to_the_changes_folder()
     {
+        string shippedRules = File.ReadAllText(_workspace.Rules.FilePath);
         _workspace.Rules.AddRule("Saved");
         _workspace.Contents.FirstStackTier = "Common";
-        _workspace.SaveAll();
 
-        Assert.Contains("\"name\": \"Saved\"", File.ReadAllText(_workspace.Rules.FilePath), StringComparison.Ordinal);
-        Assert.Contains("\"firstStackTier\": \"Common\"", File.ReadAllText(_workspace.Contents.FilePath), StringComparison.Ordinal);
-        Assert.Equal(Spawn + "\n", File.ReadAllText(_workspace.Spawn.FilePath));
+        Assert.Equal(2, _workspace.SaveAll());
+
+        string changes = _workspace.Location.ChangesDirectory;
+        Assert.Equal(["loot-contents.json", "loot-rules.json"], Directory.GetFiles(changes).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("{\n  \"rules\": [{ \"name\": \"Saved\" }]\n}\n", File.ReadAllText(Path.Combine(changes, "loot-rules.json")));
+        Assert.Equal("{\n  \"firstStackTier\": \"Common\"\n}\n", File.ReadAllText(Path.Combine(changes, "loot-contents.json")));
+        Assert.Equal(shippedRules, File.ReadAllText(_workspace.Rules.FilePath));
     }
 }

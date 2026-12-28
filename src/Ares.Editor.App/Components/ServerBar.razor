@@ -1,22 +1,27 @@
-@* The header's controls: open a server, pick the map, save or reload the loot files. *@
+@* The header's controls: open a server, pick the map, save or reload the content files. *@
 @implements IAsyncDisposable
 @inject EditorSession Session
+@inject StudioNavigator Navigator
 @inject FolderPicker Folders
 @inject IJSRuntime Js
 
 <div class="server-bar">
     @if (Session.Workspace is { } workspace)
     {
-        <span class="server-info" title="Content: @workspace.Location.ContentDirectory&#10;Game data: @workspace.GameData.Directory">
+        <span class="server-info" title="Your changes: @workspace.Location.ChangesDirectory&#10;Shipped content: @workspace.Location.ContentDirectory&#10;Game data: @workspace.GameData.Directory">
             <span class="server-name">@ServerName(workspace.Location)</span>
             <span class="build">Game build @workspace.GameData.Manifest.GameBuildId</span>
         </span>
-        @if (workspace.GameData.Maps.Count > 0)
+        @if (Navigator.Current.Key != StudioTabs.LootMap)
+        {
+            // Only the loot map shows one map at a time.
+        }
+        else if (workspace.GameData.Maps.Count > 0)
         {
             <select class="map-select" aria-label="Map" value="@Session.Map?.Name" @onchange="args => Session.SelectMap(args.Value as string ?? string.Empty)">
                 @foreach (MapLoot map in workspace.GameData.Maps)
                 {
-                    <option value="@map.Name">@map.Name</option>
+                    <option value="@map.Name">@(workspace.Names.Book.Maps.FirstOrDefault(entry => entry.World == map.Name) is { } known ? $"{known.Icon} {known.Name}" : map.Name)</option>
                 }
             </select>
         }
@@ -34,14 +39,14 @@
         <span class="bar-gap"></span>
         @if (Session.IsDirty)
         {
-            <span class="dirty" title="Edits not saved yet">● Unsaved</span>
+            <span class="dirty" title="@string.Join('\n', Session.Workspace.Library.Dirty.Select(file => file.Name))">● @Display.Count(Session.Workspace.Library.Dirty.Count(), "file") unsaved</span>
         }
         else if (Session.Notice is { } notice)
         {
-            <span class="saved" role="status" title="New raids use the saved files; running raids keep the old rules.">✓ @notice</span>
+            <span class="saved" role="status" title="In @Session.Workspace.Location.ChangesDirectory&#10;The shipped content stays as it is. Restart ARES-Host to use your changes.">✓ @notice</span>
         }
-        <button class="quiet" disabled="@Session.IsOpening" @onclick="() => Confirm(ReloadAsync)" title="Discard edits and read the loot files again">Reload</button>
-        <button class="primary" disabled="@(!Session.IsDirty)" @onclick="Session.Save" title="Save the loot files (Ctrl+S)">Save</button>
+        <button class="quiet" disabled="@Session.IsOpening" @onclick="() => Confirm(ReloadAsync)" title="Discard unsaved edits and read the files again">Reload</button>
+        <button class="primary" disabled="@(!Session.IsDirty)" @onclick="Session.Save" title="Save your changes to @Session.Workspace.Location.ChangesDirectory (Ctrl+S)">Save</button>
     }
 </div>
 
@@ -55,6 +60,10 @@
         <div class="field">
             <label for="gamedata-folder">Game data folder</label>
             <input id="gamedata-folder" @bind="_gameDataFolder" placeholder="The folder ARES-GameDataExtract wrote" spellcheck="false" />
+        </div>
+        <div class="field">
+            <label for="changes-folder">Your changes</label>
+            <input id="changes-folder" @bind="_changesFolder" placeholder="Empty: my-changes, where ARES-Host looks" spellcheck="false" />
         </div>
         <p class="hint">Use these when the content and game data are not where the server folder's ares-host.conf says.</p>
         <div class="row">
@@ -82,6 +91,7 @@
     private bool _showFolders;
     private string? _contentFolder;
     private string? _gameDataFolder;
+    private string? _changesFolder;
     private string? _chosenServer;
     private Func<Task>? _pending;
 
@@ -98,6 +108,7 @@
     public async ValueTask DisposeAsync()
     {
         Session.Changed -= OnChanged;
+        Navigator.Changed -= OnNavigated;
         if (_module is not null)
         {
             try
@@ -117,7 +128,10 @@
     protected override void OnInitialized()
     {
         Session.Changed += OnChanged;
+        Navigator.Changed += OnNavigated;
     }
+
+    private void OnNavigated() => _ = InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -138,6 +152,7 @@
         {
             _contentFolder = workspace.Location.ContentDirectory;
             _gameDataFolder = workspace.GameData.Directory;
+            _changesFolder = Session.RememberedSettings().ChangesDirectory;
         }
 
         _ = InvokeAsync(StateHasChanged);
@@ -158,7 +173,7 @@
 
     private Task OpenChosenServerAsync() => _chosenServer is null ? Task.CompletedTask : Session.OpenServerAsync(_chosenServer);
 
-    private Task OpenFoldersAsync() => Session.OpenDirectoriesAsync(_contentFolder!.Trim(), _gameDataFolder!.Trim());
+    private Task OpenFoldersAsync() => Session.OpenDirectoriesAsync(_contentFolder!.Trim(), _gameDataFolder!.Trim(), _changesFolder?.Trim());
 
     private Task ReloadAsync() => Session.ReloadAsync();
 

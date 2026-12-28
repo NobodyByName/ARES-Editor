@@ -1,0 +1,65 @@
+@* A thing as an icon and its name, coloured by rarity. *@
+<span class="tile @Looks.RarityClass(Thing.Rarity) @(Thing.Kind == ThingKind.Unknown ? "unknown" : null) @Class" title="@Tooltip">
+    <span class="tile-icon">@Looks.Icon(Thing)</span>
+    @if (!IconOnly)
+    {
+        <span class="tile-name">@Thing.Name</span>
+    }
+    @if (Amount is { } amount)
+    {
+        <span class="tile-amount">×@Looks.Number(amount)</span>
+    }
+    @ChildContent
+</span>
+
+@code {
+    /// <summary>The thing.</summary>
+    [Parameter]
+    [EditorRequired]
+    public GameThing Thing { get; set; } = null!;
+
+    /// <summary>How many, or null not to say.</summary>
+    [Parameter]
+    public double? Amount { get; set; }
+
+    /// <summary>Whether to leave the name to the tooltip.</summary>
+    [Parameter]
+    public bool IconOnly { get; set; }
+
+    /// <summary>Extra CSS classes.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>What follows the name.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string Tooltip
+    {
+        get
+        {
+            List<string> lines = [Thing.Name];
+            if (Thing.RarityName.Length > 0)
+            {
+                lines.Add(Thing.RarityName);
+            }
+
+            if (Thing.Value is { } value and > 0)
+            {
+                lines.Add($"🪙 {Looks.Number(value)}");
+            }
+
+            if (Thing.MaxStack > 1)
+            {
+                lines.Add($"Stacks to {Thing.MaxStack}");
+            }
+
+            if (Thing.TechnicalName is { } technical)
+            {
+                lines.Add(technical);
+            }
+
+            return string.Join('\n', lines);
+        }
+    }
+}

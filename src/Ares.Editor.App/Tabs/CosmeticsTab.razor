@@ -1,0 +1,79 @@
+@inherits TabBase
+@* What a new raider owns and wears. *@
+<Scoped Session="Session" FileName="cosmetics-seed.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject look = JsonEdit.Group(root, "look") ?? [];
+        JsonArray owned = JsonEdit.List(root, "owned") ?? [];
+        ILookup<string, (GameThing Thing, int Index)> bySlot = owned.Select((entry, index) => (Thing: Names.Of(entry?.ToString() ?? string.Empty), Index: index)).ToLookup(entry => entry.Thing.Slot ?? "Other");
+    }
+    <h3>🪞 Wears</h3>
+    <div class="tiles">
+        @foreach (string slot in look.Select(member => member.Key))
+        {
+            GameThing worn = Names.Of(JsonEdit.Text(look, slot) ?? string.Empty);
+            <div class="field-tile" @key="slot" title="@slot">
+                <span class="field-label">@Looks.SlotIcon(worn.Slot) @SlotName(slot)</span>
+                <ThingPicker Things="Fitting(slot, worn)" Class="tile-button" OnPick="thing => scope.Edit(() => Wear(look, owned, slot, thing))"><ItemTile Thing="worn" /></ThingPicker>
+            </div>
+        }
+    </div>
+    <h3>🎁 Owns <span class="count">@owned.Count</span></h3>
+    <ThingPicker Things="Names.Book.Cosmetics.Where(cosmetic => owned.All(entry => entry?.ToString() != cosmetic.TechnicalName))" Label="Add cosmetic" OnPick="thing => scope.Edit(() => owned.Add(JsonValue.Create(thing.TechnicalName ?? string.Empty)))" />
+    <div class="cards">
+        @foreach (IGrouping<string, (GameThing Thing, int Index)> slot in bySlot.OrderByDescending(slot => slot.Count()))
+        {
+            <GroupCard @key="slot.Key" Title="@Words.Of(slot.Key)" Icon="@Looks.SlotIcon(slot.Key)" Note="@($"{slot.Count()}")">
+                <div class="bag">
+                    @foreach ((GameThing thing, int index) in slot)
+                    {
+                        <ItemTile @key="thing.TechnicalName" Thing="thing">
+                            @if (WhyKept(look, thing) is { } reason)
+                            {
+                                <span class="kept" title="@reason">🔒</span>
+                            }
+                            else
+                            {
+                                <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => scope.Edit(() => owned.RemoveAt(index))">✕</button>
+                            }
+                        </ItemTile>
+                    }
+                </div>
+            </GroupCard>
+        }
+    </div>
+    <JsonForm Node="root" Skip="@(["look", "owned"])" />
+</Scoped>
+
+@code {
+    private const string Prefix = "DA_OI_";
+
+    private static string SlotName(string slot) => Words.Of(slot.StartsWith(Prefix, StringComparison.Ordinal) ? slot[Prefix.Length..] : slot);
+
+    // Why a raider has to own something: the empty choice of a slot, or what new raiders wear.
+    private static string? WhyKept(JsonObject look, GameThing thing) =>
+        thing.TechnicalName is not { } name ? null
+        : name.EndsWith("_None", StringComparison.Ordinal) || thing.Name == "None" ? "Always there: it is how a raider wears nothing in this slot"
+        : look.Any(member => member.Value?.ToString() == name) ? "New raiders wear this. Change it under Wears first"
+        : name.EndsWith("_Default", StringComparison.Ordinal) ? "Always there: the slot falls back to it"
+        : null;
+
+    // What a new raider wears has to be theirs too.
+    private static void Wear(JsonObject look, JsonArray owned, string slot, GameThing thing)
+    {
+        string name = thing.TechnicalName ?? string.Empty;
+        JsonEdit.Set(look, slot, name);
+        if (owned.All(entry => entry?.ToString() != name))
+        {
+            owned.Add(JsonValue.Create(name));
+        }
+    }
+
+    // What fits a slot shares its name: DA_OI_Hair_AfroFade for DA_OI_Hair, but not DA_OI_Hair_AfroFade_Color_Black.
+    private IEnumerable<GameThing> Fitting(string slot, GameThing worn)
+    {
+        GameThing[] close = [.. Names.Book.Cosmetics.Where(cosmetic => cosmetic.TechnicalName?.StartsWith(slot + "_", StringComparison.Ordinal) == true && cosmetic.Slot == worn.Slot)];
+        GameThing[] same = [.. close.Where(cosmetic => !cosmetic.TechnicalName![(slot.Length + 1)..].Contains("_Color_", StringComparison.Ordinal))];
+        return same.Length > 1 ? same : close.Length > 0 ? close : Names.Book.Cosmetics.Where(cosmetic => cosmetic.Slot == worn.Slot);
+    }
+}

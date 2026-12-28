@@ -1,0 +1,340 @@
+@inherits TabBase
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+@inject MapPictures Pictures
+@* Where ARCs appear on a map, from above. Click a marker to change it, drag the selected one to move it. *@
+@{
+    GameMap[] maps = [.. Names.Book.Maps.Where(map => File(FileOf(map)) is not null)];
+    GameMap? map = maps.FirstOrDefault(candidate => candidate.World == _world) ?? maps.FirstOrDefault();
+}
+@if (map is null)
+{
+    <div class="empty"><strong>🗺️ This content folder has no spawn points</strong></div>
+}
+else
+{
+    <div class="steps" role="tablist">
+        @foreach (GameMap place in maps)
+        {
+            <button type="button" role="tab" class="step @(place == map ? "on" : null)" @onclick="() => OpenMap(place.World)"><span class="big-icon">@place.Icon</span><strong>@place.Name</strong></button>
+        }
+    </div>
+    <Scoped Session="Session" FileName="@FileOf(map)" Context="scope" @key="map.World">
+        @{
+            JsonArray list = (JsonArray)scope.File.Root;
+            JsonObject[] spawners = [.. list.OfType<JsonObject>()];
+            JsonObject? selected = spawners.FirstOrDefault(spawner => JsonEdit.Text(spawner, "id") == _selected);
+            MapSketch sketch = SketchOf(map.World);
+            (double left, double top, double size) = Frame(sketch, spawners);
+        }
+        <div class="map-layout">
+            <div class="map-frame">
+            <span class="choices map-look">
+                <button type="button" class="@(_inside ? null : "on")" title="The map from above" @onclick="() => LookAsync(false)">🏠 Roofs</button>
+                <button type="button" class="@(_inside ? "on" : null)" title="Buildings cut open at the floor the loot is on" @onclick="() => LookAsync(true)">🚪 Inside</button>
+            </span>
+            @if (_drawing == map.World)
+            {
+                <span class="map-note">🖌️ Drawing the map…</span>
+            }
+            else if (_problem is not null)
+            {
+                <span class="map-note" title="@_problem">⚠️ No picture of this map</span>
+            }
+            <svg class="spawn-map" @ref="_svg" viewBox="@Looks.Css(left) @Looks.Css(top) @Looks.Css(size) @Looks.Css(size)" style="--unit:@Looks.Css(size / 1000)px" @onclick="() => Select(null)">
+                @if (Pictures.Find(Session.Workspace!.GameData, map.World, _inside) is { } picture)
+                {
+                    <image href="@picture" x="@Looks.Css(left)" y="@Looks.Css(top)" width="@Looks.Css(size)" height="@Looks.Css(size)" />
+                    <path class="outside" d="@Outside(sketch, left, top, size)" />
+                    @foreach (IReadOnlyList<WorldVector> area in sketch.Areas)
+                    {
+                        <polygon class="play-edge" points="@Points(area)" />
+                    }
+                }
+                else
+                {
+                    @foreach (IReadOnlyList<WorldVector> area in sketch.Areas)
+                    {
+                        <polygon class="play-area" points="@Points(area)" />
+                    }
+                    @foreach (WorldVector dot in Backdrop(map.World))
+                    {
+                        <circle class="loot-dot" cx="@Looks.Css(dot.X)" cy="@Looks.Css(dot.Y)" r="@Looks.Css(size / 900)" />
+                    }
+                }
+                @if (selected is not null)
+                {
+                    <circle class="spawn-area" cx="@Looks.Css(X(selected))" cy="@Looks.Css(Y(selected))" r="@Looks.Css(JsonEdit.Number(selected, "spawnAreaRadius") ?? 0)" />
+                    @foreach (string route in (JsonEdit.List(selected, "routes") ?? []).Select(route => route?.ToString() ?? string.Empty))
+                    {
+                        @if (sketch.Paths.TryGetValue(route, out IReadOnlyList<WorldVector>? path) && path.Count > 0)
+                        {
+                            <polygon class="patrol" points="@Points(path)" />
+                        }
+                    }
+                }
+                @foreach (WorldVector exit in sketch.Exits)
+                {
+                    <g class="exit" transform="translate(@Looks.Css(exit.X) @Looks.Css(exit.Y))"><circle /><path d="M-1 1 L0 -1 L1 1 Z" /><title>Way out</title></g>
+                }
+                @foreach (JsonObject spawner in spawners.Where(spawner => !_hidden.Contains(ClassOf(spawner))))
+                {
+                    string id = JsonEdit.Text(spawner, "id") ?? string.Empty;
+                    <circle @key="id" class="marker @(spawner == selected ? "selected" : null)" data-marker="@id" style="--tint:@SpawnerLooks.ColorOf(ClassOf(spawner))"
+                            cx="@Looks.Css(X(spawner))" cy="@Looks.Css(Y(spawner))" @onclick="() => Select(id)" @onclick:stopPropagation="true"><title>@SpawnerLooks.IconOf(ClassOf(spawner)) @GroupName(JsonEdit.Text(spawner, Table) ?? string.Empty)</title></circle>
+                }
+            </svg>
+            </div>
+            <aside class="map-side">
+                @if (selected is null)
+                {
+                    <div class="spawn-legend">
+                        @foreach (IGrouping<string, JsonObject> kind in spawners.GroupBy(ClassOf).OrderByDescending(kind => kind.Count()))
+                        {
+                            <button type="button" class="legend-row @(_hidden.Contains(kind.Key) ? "off" : null)" style="--tint:@SpawnerLooks.ColorOf(kind.Key)" title="Show or hide" aria-pressed="@(_hidden.Contains(kind.Key) ? "false" : "true")" @key="kind.Key" @onclick="() => Toggle(kind.Key)">
+                                <span class="legend-dot"></span> @SpawnerLooks.IconOf(kind.Key) <span>@SpawnerLooks.NameOf(kind.Key)</span> <span class="count">@kind.Count()</span>
+                            </button>
+                        }
+                    </div>
+                    <p class="hint">👆 Click a marker to change it. Scroll to zoom, drag to move around.</p>
+                }
+                else
+                {
+                    <div @key="_selected">
+                        <button type="button" class="quiet back" @onclick="() => Select(null)">← All spawn points</button>
+                        <h2>@SpawnerLooks.IconOf(ClassOf(selected)) @SpawnerLooks.NameOf(ClassOf(selected))</h2>
+                        <div class="field-tile wide">
+                            <span class="field-label">🤖 What spawns here</span>
+                            <ThingPicker Things="Tables" Class="tile-button" OnPick="table => scope.Edit(() => JsonEdit.Set(selected, Table, table.TechnicalName!))"><span class="tile kind">@GroupName(JsonEdit.Text(selected, Table) ?? string.Empty)</span></ThingPicker>
+                            <EnemyGroups Groups="Names.Book.EnemyTables.GetValueOrDefault(JsonEdit.Text(selected, Table) ?? string.Empty) ?? []" />
+                        </div>
+                        <div class="field-tile wide">
+                            <span class="field-label">📍 Kind of spawner</span>
+                            <select value="@ClassOf(selected)" aria-label="Kind of spawner" @onchange="@(args => scope.Edit(() => JsonEdit.Set(selected, "class", args.Value as string ?? ClassOf(selected))))">
+                                @foreach (string kind in Kinds)
+                                {
+                                    <option value="@kind">@SpawnerLooks.IconOf(kind) @SpawnerLooks.NameOf(kind)</option>
+                                }
+                            </select>
+                        </div>
+                        <JsonForm Node="selected" Skip="@(["id", "label", "class", Table, "routes", "posts"])" />
+                        @if (JsonEdit.List(selected, "routes") is { } routes)
+                        {
+                            <GroupCard Title="Patrol paths" Icon="〰️" Wide="true" Note="@($"{routes.Count}")"><TextList List="routes" Name="routes" Known="[.. sketch.Paths.Keys.Order(StringComparer.Ordinal)]" Placeholder="Add a path…" /></GroupCard>
+                        }
+                        @if (JsonEdit.List(selected, "posts") is { } posts)
+                        {
+                            <GroupCard Title="Posts it can stand at" Icon="📌" Wide="true" Folded="true" Note="@($"{posts.Count}")"><EntryList List="posts" Path="@(["posts"])" /></GroupCard>
+                        }
+                        <p class="hint">✋ Drag the marker to move it. Its height (Z) stays the same.</p>
+                        <Internals Node="selected" Names="@(["id", "label"])" />
+                        <ListTools List="list" Entry="selected" Adapt="Renew" />
+                    </div>
+                }
+            </aside>
+        </div>
+    </Scoped>
+}
+
+@code {
+    private const string Table = "enemyTable";
+
+    private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _closing = new();
+    private bool _inside;
+    private string? _drawing;
+    private string? _problem;
+    private ElementReference _svg;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<SpawnersTab>? _self;
+    private string? _world;
+    private string? _shownWorld;
+    private string? _selected;
+    private (string World, MapSketch Sketch)? _sketch;
+    private (string World, WorldVector[] Dots)? _dots;
+
+    private IEnumerable<string> Kinds => JsonEdit.Group(File("arc-population.json")?.Root, "profiles")?.Select(member => member.Key) ?? [];
+
+    private IEnumerable<GameThing> Tables => Names.Book.EnemyTables.Keys.Select(table => new GameThing(0, table, GroupName(table), ThingKind.Target));
+
+    /// <summary>Moves a spawner by what its marker was dragged.</summary>
+    /// <param name="id">The spawner's id.</param>
+    /// <param name="x">How far along X, in centimetres.</param>
+    /// <param name="y">How far along Y, in centimetres.</param>
+    /// <returns>A task that completes once the spawner is moved.</returns>
+    [JSInvokable]
+    public Task OnMarkerMoved(string id, double x, double y) => InvokeAsync(() =>
+    {
+        string? file = Names.Book.Maps.FirstOrDefault(known => known.World == _shownWorld) is { } map ? FileOf(map) : null;
+        if (file is not null && Entries(file).FirstOrDefault(entry => JsonEdit.Text(entry, "id") == id) is { } spawner && JsonEdit.List(spawner, "location") is { Count: 3 } location)
+        {
+            Edit(file, () =>
+            {
+                JsonEdit.SetAt(location, 0, Math.Round(X(spawner) + x, 1));
+                JsonEdit.SetAt(location, 1, Math.Round(Y(spawner) + y, 1));
+            });
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        await _closing.CancelAsync();
+        _closing.Dispose();
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("disposeMap", _svg);
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The window is closing.
+            }
+        }
+
+        _self?.Dispose();
+    }
+
+    protected override void OnInitialized() => _world = Navigator.Target;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string? world = Names.Book.Maps.FirstOrDefault(map => map.World == _world && File(FileOf(map)) is not null)?.World ?? Names.Book.Maps.FirstOrDefault(map => File(FileOf(map)) is not null)?.World;
+        if (world is null || world == _shownWorld)
+        {
+            return;
+        }
+
+        _shownWorld = world;
+        _inside = Names.Book.Maps.First(map => map.World == world).IsIndoors;
+        _self ??= DotNetObjectReference.Create(this);
+        _module ??= await Js.InvokeAsync<IJSObjectReference>("import", "./js/map-pan.js");
+        await _module.InvokeVoidAsync("initMap", _svg, _self);
+        await DrawAsync(world);
+    }
+
+    private Task LookAsync(bool inside)
+    {
+        _inside = inside;
+        return _shownWorld is null ? Task.CompletedTask : DrawAsync(_shownWorld);
+    }
+
+    // Puts the map's picture behind the markers. Drawing takes seconds, so another map can be open by the time it is done.
+    private async Task DrawAsync(string world)
+    {
+        _problem = null;
+        EditorGameData gameData = Session.Workspace!.GameData;
+        bool inside = _inside;
+        if (Pictures.Find(gameData, world, inside) is null)
+        {
+            _drawing = world;
+            StateHasChanged();
+            try
+            {
+                await Pictures.DrawAsync(gameData, world, inside, Frame(SketchOf(world), [.. Entries($"maps/{world}/arc-spawners.json")]), _closing.Token);
+            }
+            catch (EditorDataException error) when (_shownWorld == world)
+            {
+                _problem = error.Message;
+            }
+            catch (EditorDataException)
+            {
+                // The operator looks at another map by now.
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            _drawing = _drawing == world ? null : _drawing;
+        }
+
+        StateHasChanged();
+    }
+
+    // Everything but the areas raiders can be in, to darken it.
+    private static string Outside(MapSketch sketch, double left, double top, double size) =>
+        $"M{Looks.Css(left)} {Looks.Css(top)}h{Looks.Css(size)}v{Looks.Css(size)}h{Looks.Css(-size)}z"
+        + string.Concat(sketch.Areas.Where(area => area.Count > 2).Select(area => $"M{string.Join('L', area.Select(point => $"{Looks.Css(point.X)} {Looks.Css(point.Y)}"))}z"));
+
+    private static string FileOf(GameMap map) => $"maps/{map.World}/arc-spawners.json";
+
+    private static string ClassOf(JsonObject spawner) => JsonEdit.Text(spawner, "class") ?? string.Empty;
+
+    private static double X(JsonObject spawner) => JsonEdit.Number(JsonEdit.List(spawner, "location")?[0]) ?? 0;
+
+    private static double Y(JsonObject spawner) => JsonEdit.Number(JsonEdit.List(spawner, "location")?[1]) ?? 0;
+
+    private static string Points(IEnumerable<WorldVector> points) => string.Join(' ', points.Select(point => $"{Looks.Css(point.X)},{Looks.Css(point.Y)}"));
+
+    // The square around everything drawn. It does not follow edits, or the view would jump while a marker is moved.
+    private static (double Left, double Top, double Size) Frame(MapSketch sketch, JsonObject[] spawners)
+    {
+        IEnumerable<(double X, double Y)> points = sketch.Areas.Count > 0 ? sketch.Areas.SelectMany(area => area).Select(point => (point.X, point.Y)) : spawners.Select(spawner => (X(spawner), Y(spawner))).DefaultIfEmpty((0, 0));
+        (double X, double Y)[] all = [.. points];
+        double size = Math.Max(1000, Math.Max(all.Max(point => point.X) - all.Min(point => point.X), all.Max(point => point.Y) - all.Min(point => point.Y))) * 1.1;
+        return (((all.Max(point => point.X) + all.Min(point => point.X)) - size) / 2, ((all.Max(point => point.Y) + all.Min(point => point.Y)) - size) / 2, size);
+    }
+
+    private string GroupName(string table)
+    {
+        if (!Names.Book.EnemyTables.TryGetValue(table, out IReadOnlyList<EnemyGroup>? groups) || groups.Count == 0)
+        {
+            return Words.Of(table.Replace("EGT_StaticWorld_", string.Empty, StringComparison.Ordinal));
+        }
+
+        EnemyGroup most = groups.MaxBy(group => group.Weight)!;
+        string kinds = string.Join(" + ", most.Kinds.Select(kind => $"{(kind.Max > 1 ? $"{(kind.Min == kind.Max ? $"{kind.Max}" : $"{kind.Min}–{kind.Max}")}× " : string.Empty)}{ArcCatalog.OfEnemyType(kind.EnemyType)?.Name ?? Words.Of(kind.EnemyType)}"));
+        return groups.Count > 1 ? $"{kinds} or others" : kinds;
+    }
+
+    private MapSketch SketchOf(string world)
+    {
+        if (_sketch?.World != world)
+        {
+            _sketch = (world, MapSketch.Load(Session.Workspace!.Location.GameDataDirectory, world));
+        }
+
+        return _sketch.Value.Sketch;
+    }
+
+    // A thinned cloud of loot containers draws the map's buildings and roads.
+    private WorldVector[] Backdrop(string world)
+    {
+        if (_dots is { } drawn && drawn.World == world)
+        {
+            return drawn.Dots;
+        }
+
+        IReadOnlyList<LootContainer> containers = Session.Workspace!.GameData.Maps.FirstOrDefault(map => map.Name == world)?.Containers ?? [];
+        int step = Math.Max(1, containers.Count / 2500);
+        WorldVector[] dots = [.. containers.Where((_, index) => index % step == 0).Select(container => container.Location)];
+        _dots = (world, dots);
+        return dots;
+    }
+
+    private void OpenMap(string world) => (_world, _selected) = (world, null);
+
+    private void Select(string? id) => _selected = id;
+
+    private void Toggle(string kind)
+    {
+        if (!_hidden.Remove(kind))
+        {
+            _hidden.Add(kind);
+        }
+    }
+
+    private void Renew(JsonObject copy)
+    {
+        string id = $"Custom_{Guid.NewGuid():N}";
+        JsonEdit.Set(copy, "id", id);
+        if (JsonEdit.List(copy, "location") is { Count: 3 } location)
+        {
+            JsonEdit.SetAt(location, 0, X(copy) + 500);
+        }
+
+        _selected = id;
+    }
+}

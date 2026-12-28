@@ -1,0 +1,54 @@
+@inherits TabBase
+@* Scrappy: his levels with what they cost and what he finds, and what he eats. *@
+<Scoped Session="Session" FileName="scrappy.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject[] levels = [.. JsonEdit.Objects(root, "levels")];
+        int shown = Math.Clamp(_level, 0, levels.Length - 1);
+        JsonObject level = levels[shown];
+        JsonArray foods = JsonEdit.List(root, "foods") ?? [];
+    }
+    <JsonForm Node="root" Skip="@(["levels", "foods"])" />
+    <div class="steps" role="tablist">
+        @for (int index = 0; index < levels.Length; index++)
+        {
+            int position = index;
+            <button type="button" role="tab" class="step @(position == shown ? "on" : null)" @onclick="() => _level = position"><span class="big-icon">@(position == 0 ? "🐣" : position < 3 ? "🐥" : "🐓")</span><strong>Level @(position + 1)</strong></button>
+        }
+    </div>
+    <GroupCard Title="@(shown == 0 ? "Everyone starts here" : $"Upgrade to level {shown + 1} costs")" Icon="⬆️" Wide="true"><ItemBag Owner="level" Name="upgradeCost" Label="Cost" /></GroupCard>
+    <div class="cards">
+        @foreach (JsonObject find in JsonEdit.Objects(level, "finds").OrderBy(find => JsonEdit.Number(find, "minutes")).ThenBy(find => JsonEdit.Flag(find, "extracted")))
+        {
+            bool extracted = JsonEdit.Flag(find, "extracted");
+            <GroupCard @key="find" Title="@($"{Looks.Number(JsonEdit.Number(find, "minutes") ?? 0)} min in the raid, {(extracted ? "got out" : "didn't make it")}")" Icon="@(extracted ? "🛗" : "💀")" Color="@(extracted ? "#6ec985" : "#ff8589")">
+                <ItemBag Owner="find" Name="items" Label="Find" />
+                <JsonForm Node="find" Path="@(["levels", "finds"])" Only="@(["minutes", "extracted"])" />
+            </GroupCard>
+        }
+    </div>
+    <h3>🍽️ Food</h3>
+    <div class="trades">
+        @foreach (JsonObject food in foods.OfType<JsonObject>())
+        {
+            <TradeCard @key="food" Title="@Words.Of(JsonEdit.Text(food, "title") ?? "Food")">
+                <Tools><ListTools List="foods" Entry="food" Adapt="copy => JsonEdit.Set(copy, OfferId, OfferEdit.NewId(Session.Workspace!.Library))" /></Tools>
+                <Gives>
+                    <ThingPicker Things="Names.Book.Items" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(food, Food, thing.Id))"><ItemTile Thing="Names.Of(JsonEdit.Id(food, Food))" Class="big" /></ThingPicker>
+                    <span class="inline-field">⏱️ <NumberField Spec="@s_minutes" Value="JsonEdit.Number(food, Minutes)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(food, Minutes, value))" /></span>
+                </Gives>
+                <Gets><ItemBag Owner="food" Name="items" /></Gets>
+            </TradeCard>
+        }
+    </div>
+</Scoped>
+
+@code {
+    private const string OfferId = "offerId";
+    private const string Food = "food";
+    private const string Minutes = "minutes";
+
+    private static readonly FieldSpec s_minutes = new("Lasts", FieldKind.Number) { Unit = "min" };
+
+    private int _level;
+}

@@ -1,0 +1,23 @@
+@* A search box with room for buttons. *@
+<div class="search-bar">
+    <input type="search" value="@Query" placeholder="🔎 @Placeholder" spellcheck="false" aria-label="@Placeholder" @oninput="args => QueryChanged.InvokeAsync(args.Value as string ?? string.Empty)" />
+    @ChildContent
+</div>
+
+@code {
+    /// <summary>The search.</summary>
+    [Parameter]
+    public string Query { get; set; } = string.Empty;
+
+    /// <summary>Called as the operator types.</summary>
+    [Parameter]
+    public EventCallback<string> QueryChanged { get; set; }
+
+    /// <summary>What the box says when empty.</summary>
+    [Parameter]
+    public string Placeholder { get; set; } = "Search…";
+
+    /// <summary>Buttons after the box.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

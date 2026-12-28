@@ -89,15 +89,6 @@ public static partial class FillDisplay
         return string.Create(CultureInfo.InvariantCulture, $"{char.ToUpperInvariant(socket[0])}{socket[1..]} {group.Members.ToList().IndexOf(index) + 1} of {group.Size}");
     }
 
-    /// <summary>How the group is formed.</summary>
-    /// <param name="group">The group.</param>
-    /// <returns>The text.</returns>
-    public static string Kind(LootFillGroup group)
-    {
-        ArgumentNullException.ThrowIfNull(group);
-        return group.IsListed ? "The containers the rule lists by id" : "One placed prop's sockets of this tag";
-    }
-
     /// <summary>A socket's name within its prop: the last part of its id.</summary>
     /// <param name="container">The socket.</param>
     /// <returns>The name, for example <c>ContainerSocket.Door.03</c>.</returns>
@@ -105,15 +96,6 @@ public static partial class FillDisplay
     {
         ArgumentNullException.ThrowIfNull(container);
         return container.Id[(container.Id.LastIndexOf('/') + 1)..];
-    }
-
-    /// <summary>The chances of a group fill in one line.</summary>
-    /// <param name="shares">The chances.</param>
-    /// <returns>The text, for example <c>0: 80 %, 1: 12.5 %, 2: 7.5 %</c>.</returns>
-    public static string Chances(IEnumerable<FillShare> shares)
-    {
-        ArgumentNullException.ThrowIfNull(shares);
-        return string.Join(", ", shares.Select(share => $"{share.Count}: {Percent(share.Percent)}"));
     }
 
     /// <summary>
@@ -132,18 +114,6 @@ public static partial class FillDisplay
             .OrderBy(area => area.Key.Area)
             .Select(area => new FillAreaColumn(area.Key.Area, area.Key.AreaMultiplier, area.Count(),
                 shares.InArea(area.Max(group => group.Size), area.Key.AreaMultiplier)))];
-    }
-
-    /// <summary>A group's area and its factor on the chances.</summary>
-    /// <param name="group">The group.</param>
-    /// <returns>The text, for example <c>High ×5 (each socket's odds ×5)</c> or <c>Unknown ×1 (the rule's chances)</c>.</returns>
-    public static string Area(LootFillGroup group)
-    {
-        ArgumentNullException.ThrowIfNull(group);
-        string factor = Display.Number(group.AreaMultiplier);
-        return group.AreaMultiplier is 1d
-            ? $"{group.Area} ×{factor} (the rule's chances)"
-            : $"{group.Area} ×{factor} (each socket's odds ×{factor})";
     }
 
     // The prop and socket nouns of a tag: words of its last two segments, the socket noun in lower case.
@@ -173,9 +143,6 @@ public static partial class FillDisplay
 /// <param name="Shares">The chances there, in the order of the sliders' (see <see cref="GroupFillShares.InArea"/>).</param>
 public sealed record FillAreaColumn(LootArea Area, double Multiplier, int Groups, IReadOnlyList<FillShare> Shares)
 {
-    /// <summary>The column's heading, for example <c>High ×5</c>.</summary>
-    public string Heading => $"{Area} ×{Display.Number(Multiplier)}";
-
-    /// <summary>The heading's tooltip.</summary>
+    /// <summary>What the column is, in words.</summary>
     public string Title => $"{Display.Count(Groups, "group")} in {Area} areas: each socket's odds ×{Display.Number(Multiplier)}";
 }

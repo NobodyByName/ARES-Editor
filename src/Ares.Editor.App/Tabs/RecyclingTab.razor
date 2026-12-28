@@ -1,0 +1,89 @@
+@inherits TabBase
+@* What each item breaks down into, at home and in a raid, side by side. *@
+@{
+    JsonArray home = File(Home)?.Root as JsonArray ?? [];
+    JsonArray raid = JsonEdit.List(File(Raid)?.Root, "items") ?? [];
+    Dictionary<long, JsonObject> homeById = ById(home);
+    Dictionary<long, JsonObject> raidById = ById(raid);
+    GameThing[] found = [.. homeById.Keys.Union(raidById.Keys).Select(Names.Of).Where(Matches).OrderBy(thing => thing.Kind == ThingKind.Unknown).ThenBy(thing => thing.Name, StringComparer.OrdinalIgnoreCase)];
+}
+<SearchBar Query="@_query" QueryChanged="Search" Placeholder="Search items…">
+    <span class="count">@Display.Count(found.Length, "item")</span>
+    <ThingPicker Things="Names.Book.Items.Where(item => !homeById.ContainsKey(item.Id) && !raidById.ContainsKey(item.Id))" Class="primary" Label="Add item" OnPick="thing => AddHome(home, thing)" />
+</SearchBar>
+<div class="table-scroll">
+    <table class="grid roomy">
+        <thead><tr><th>Item</th><th>🏠 Recycled at home</th><th>⛺ Salvaged in a raid</th></tr></thead>
+        <tbody>
+            @foreach (GameThing thing in found.Take(_limit))
+            {
+                <tr @key="thing.Id">
+                    <td><ItemTile Thing="thing" Class="big" /></td>
+                    <td>
+                        <Scoped Session="Session" FileName="@Home">
+                            @if (homeById.TryGetValue(thing.Id, out JsonObject? entry))
+                            {
+                                <span class="row-line"><ItemBag Owner="entry" Name="outputs" Required="true" /><ListTools List="home" Entry="entry" Copyable="false" /></span>
+                            }
+                            else
+                            {
+                                <button type="button" class="add-tile" @onclick="() => AddHome(home, thing)">＋ Make recyclable</button>
+                            }
+                        </Scoped>
+                    </td>
+                    <td>
+                        <Scoped Session="Session" FileName="@Raid">
+                            @if (raidById.TryGetValue(thing.Id, out JsonObject? entry))
+                            {
+                                <span class="row-line"><ItemBag Owner="entry" Name="outputs" Required="true" /><ListTools List="raid" Entry="entry" Copyable="false" /></span>
+                            }
+                            else
+                            {
+                                <button type="button" class="add-tile" @onclick="() => AddRaid(raid, thing)">＋ Make salvageable</button>
+                            }
+                        </Scoped>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<MoreButton Total="found.Length" @bind-Limit="_limit" />
+<Scoped Session="Session" FileName="@Raid" Context="scope">
+    <Internals Node="(JsonObject)scope.File.Root" Names="@(["owner"])" />
+</Scoped>
+
+@code {
+    private const string Home = "item-recycling.json";
+    private const string Raid = "field-salvage.json";
+    private const string ItemId = "gameAssetId";
+
+    private string _query = string.Empty;
+    private int _limit = MoreButton.Page;
+
+    private static Dictionary<long, JsonObject> ById(JsonArray list)
+    {
+        Dictionary<long, JsonObject> entries = [];
+        foreach (JsonObject entry in list.OfType<JsonObject>())
+        {
+            entries.TryAdd(JsonEdit.Id(entry, ItemId), entry);
+        }
+
+        return entries;
+    }
+
+    private bool Matches(GameThing thing) => _query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => thing.Name.Contains(word, StringComparison.OrdinalIgnoreCase));
+
+    private void Search(string query) => (_query, _limit) = (query, MoreButton.Page);
+
+    private void AddHome(JsonArray list, GameThing thing) =>
+        Edit(Home, () => list.Add(new JsonObject { [ItemId] = JsonEdit.New(thing.Id), ["outputs"] = OfferSearch.ItemsLikeLast(list, "outputs") }));
+
+    private void AddRaid(JsonArray list, GameThing thing) => Edit(Raid, () => list.Add(new JsonObject
+    {
+        ["offerId"] = JsonEdit.New(OfferEdit.NewId(Session.Workspace!.Library)),
+        ["title"] = $"Salvage {thing.Name}",
+        [ItemId] = JsonEdit.New(thing.Id),
+        ["outputs"] = OfferSearch.ItemsLikeLast(list, "outputs"),
+    }));
+}

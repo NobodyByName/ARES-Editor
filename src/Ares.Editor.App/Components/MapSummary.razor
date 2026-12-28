@@ -1,0 +1,53 @@
+@* What the loot files make of the whole map, shown while nothing is selected. *@
+@if (Session is { Map: { } map, Workspace: { } workspace } && Session.Matches.Count == map.Containers.Count)
+{
+    double containers = Containers();
+    double lying = Lying(map, workspace);
+    GameMap? known = workspace.Names.Book.Maps.FirstOrDefault(candidate => candidate.World == map.Name);
+    <section class="inspector">
+        <header class="thing-head"><span class="page-icon">@(known?.Icon ?? "🗺️")</span><div><h2>@(known?.Name ?? map.Name)</h2><span class="hint">An average raid, before limits</span></div></header>
+        <div class="stats">
+            <div class="stat"><span class="big-icon">📦</span><strong>@Looks.Number(Math.Round(containers))</strong><span class="hint">of @Looks.Number(map.Containers.Count) containers spawn</span></div>
+            <div class="stat"><span class="big-icon">💎</span><strong>@Looks.Number(Math.Round(lying))</strong><span class="hint">of @Looks.Number(map.LooseItemSockets.Count) spots have an item lying around</span></div>
+        </div>
+        <h3>Where the containers are</h3>
+        <div class="weight-bars">
+            @foreach (LootArea area in Enum.GetValues<LootArea>().OrderByDescending(area => area))
+            {
+                int[] here = [.. Enumerable.Range(0, map.Containers.Count).Where(index => map.Containers[index].Area == area)];
+                @if (here.Length > 0)
+                {
+                    double share = here.Sum(Expected) / Math.Max(1, containers);
+                    <div class="weight-bar" style="--accent:@AreaDisplay.Color(area)" title="@($"{Looks.Number(Math.Round(here.Sum(Expected)))} of {Looks.Number(here.Length)}")">
+                        <span>@AreaDisplay.Icon(area) @AreaDisplay.Title(area)</span><span class="bar" style="--share:@Looks.Css(share * 100)%"></span><span class="share-text">@Looks.Number(Math.Round(share * 100)) %</span>
+                    </div>
+                }
+            }
+        </div>
+        <p class="hint pointer-hint">👆 Click a container on the map to see what is in it, and why.</p>
+    </section>
+}
+
+@code {
+    private (int Revision, string Map, double Lying) _lying = (-1, string.Empty, 0);
+
+    /// <summary>The editor session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    private double Containers() => Enumerable.Range(0, Session.Matches.Count).Sum(Expected);
+
+    // How many containers a place gives on average: its chance, or its share of what its group fills.
+    private double Expected(int index) => Session.FillGroups.GroupOf(index) is { } group ? group.ExpectedFilled / group.Size : Session.Matches[index].Chance ?? 0;
+
+    private double Lying(MapLoot map, EditorWorkspace workspace)
+    {
+        if (_lying.Revision != Session.Revision || _lying.Map != map.Name)
+        {
+            _lying = (Session.Revision, map.Name, map.LooseItemSockets.Sum(socket => workspace.Match(socket).Chance));
+        }
+
+        return _lying.Lying;
+    }
+}

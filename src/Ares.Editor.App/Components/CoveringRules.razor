@@ -1,0 +1,44 @@
+@* The rules that cover a container or item place, and a button that makes one just for it. *@
+<GroupCard Title="Rules" Icon="📜" Note="@Looks.Number(Rules.Count)" Help="Exceptions that cover it. The bright ones decide something.">
+    <div class="bag">
+        @foreach (LootRule rule in Rules)
+        {
+            <button type="button" class="chip link @(Deciding.Contains(rule) ? "decides" : null)" title="@(Deciding.Contains(rule) ? "Decides something here" : "Covers it, but a lower rule wins")" @key="rule" @onclick="() => Session.SelectRule(rule)">@Display.RuleName(rule, Session.Workspace!.Rules.Rules)</button>
+        }
+        <button type="button" class="add-tile" title="A rule that covers only this one" @onclick="AddRule">＋ Rule for just this one</button>
+    </div>
+</GroupCard>
+
+@code {
+    /// <summary>The editor session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>The container's or place's id.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What to call it in the new rule's name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The rules that cover it.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<LootRule> Rules { get; set; } = [];
+
+    /// <summary>Those that decide a setting.</summary>
+    [Parameter]
+    public IReadOnlyList<LootRule?> Deciding { get; set; } = [];
+
+    private void AddRule()
+    {
+        LootRule rule = Session.Workspace!.Rules.AddRule($"One {Name}");
+        rule.Containers = [Id];
+        Session.Edited();
+        Session.SelectRule(rule);
+    }
+}

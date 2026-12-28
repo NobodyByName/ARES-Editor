@@ -1,0 +1,102 @@
+@inherits TabBase
+@* The levels as a curve, and what earns experience. *@
+<Scoped Session="Session" FileName="experience.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonArray levels = JsonEdit.List(root, "levels") ?? [];
+        double[] totals = [.. levels.Select(level => JsonEdit.Number(level) ?? 0)];
+        JsonObject arcs = JsonEdit.Group(root, "arcs") ?? [];
+        JsonObject interactions = JsonEdit.Group(root, "interactions") ?? [];
+    }
+    <GroupCard Title="Levels" Icon="📈" Wide="true" Note="@Display.Count(levels.Count, "level")" Help="Total experience each level needs">
+        <Curve Values="totals" Label="Total experience by level" />
+        <button type="button" class="add-tile" aria-expanded="@(_making ? "true" : "false")" @onclick="() => _making = !_making">🪄 Make them from a curve @(_making ? "▾" : "▸")</button>
+        @if (_making)
+        {
+            <LevelCurveMaker Current="totals" OnUse="made => scope.Edit(() => Use(levels, made))" />
+        }
+        <div class="xp-levels">
+            @for (int index = 0; index < levels.Count; index++)
+            {
+                int position = index;
+                double step = totals[index] - (index > 0 ? totals[index - 1] : 0);
+                <span class="xp-level @(step <= 0 ? "wrong" : null)" title="@(step <= 0 ? "Must be higher than the level before" : $"+{Looks.Number(step)} from the level before")">
+                    <strong>@(index + 1)</strong>
+                    <NumberInput Class="tile-input wide" Integer="true" Min="0" Label="@($"Level {index + 1}")" Value="totals[index]" ValueChanged="value => scope.Edit(() => JsonEdit.SetAt(levels, position, value ?? 0))" />
+                </span>
+            }
+        </div>
+        <span class="row">
+            <button type="button" class="add-tile" @onclick="() => scope.Edit(() => levels.Add(JsonEdit.New(totals[^1] + Math.Max(1000, totals.Length > 1 ? totals[^1] - totals[^2] : 1000))))">＋ Level</button>
+            <button type="button" class="quiet remove" disabled="@(levels.Count < 2)" @onclick="() => scope.Edit(() => levels.RemoveAt(levels.Count - 1))">Remove the last</button>
+        </span>
+    </GroupCard>
+    <JsonForm Node="root" Skip="@(["levels", "arcs", "interactions"])" />
+    <GroupCard Title="Destroying ARCs" Icon="🤖" Wide="true">
+        <table class="grid">
+            <thead><tr><th></th><th>💥 Per point of damage</th><th>☠️ Destroyed</th><th>🤝 Helped</th></tr></thead>
+            <tbody>
+                @foreach (string key in arcs.Select(member => member.Key).OrderBy(key => ArcCatalog.Find(key)?.Threat ?? 9))
+                {
+                    JsonObject row = (JsonObject)arcs[key]!;
+                    <tr @key="key">
+                        <td><span class="arc-cell">@if (ArcCatalog.Find(key) is { } arc)
+                        {
+                            <ArcFigure Arc="arc" />
+                        }<strong>@(ArcCatalog.Find(key)?.Name ?? Words.Of(key))</strong></span></td>
+                        @foreach (string column in s_columns)
+                        {
+                            <td><NumberInput Class="tile-input" Min="0" Label="@column" Value="JsonEdit.Number(row, column)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(row, column, value ?? 0))" /></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </GroupCard>
+    <GroupCard Title="Things to do in a raid" Icon="🧭" Wide="true">
+        <div class="tiles">
+            @foreach (string key in interactions.Select(member => member.Key))
+            {
+                JsonObject row = (JsonObject)interactions[key]!;
+                <div class="field-tile" @key="key" title="@key">
+                    <span class="field-label">@(JsonEdit.Text(row, "category") == "explore" ? "🧭" : "🔎") @Name(key)</span>
+                    <span class="row">
+                        <NumberInput Class="tile-input" Integer="true" Min="0" Label="Experience" Value="@JsonEdit.Number(row, "amount")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(row, "amount", value ?? 0)))" /> <span class="unit">XP</span>
+                        <JsonField Node="row" Name="category" Spec="FieldDescriber.Describe(scope.File.Name, s_category, row[s_category[^1]])" Compact="true" />
+                        <label class="inline-field" title="Whether it counts every time">🔁 <Toggle Value="@JsonEdit.Flag(row, "repeats")" Label="Every time" On="Every time" Off="Once" ValueChanged="on => scope.Edit(() => SetRepeats(row, on))" /></label>
+                    </span>
+                </div>
+            }
+        </div>
+    </GroupCard>
+</Scoped>
+
+@code {
+    private static readonly string[] s_columns = ["damagePerPoint", "kill", "killAssist"];
+    private static readonly string[] s_category = ["interactions", "category"];
+
+    private bool _making;
+
+    private static void Use(JsonArray levels, long[] made)
+    {
+        levels.Clear();
+        foreach (long total in made)
+        {
+            levels.Add(JsonEdit.New(total));
+        }
+    }
+
+    private static string Name(string key) => Words.Of(key.Replace("DA_InteractQuest_", string.Empty, StringComparison.Ordinal).Replace("DA_Interact_", string.Empty, StringComparison.Ordinal));
+
+    private static void SetRepeats(JsonObject row, bool on)
+    {
+        if (on)
+        {
+            JsonEdit.Set(row, "repeats", true);
+        }
+        else
+        {
+            row.Remove("repeats");
+        }
+    }
+}

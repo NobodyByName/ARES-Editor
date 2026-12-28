@@ -1,0 +1,62 @@
+@inherits TabBase
+@* The workshop's stations: each with its levels and what every upgrade costs. *@
+<Scoped Session="Session" FileName="workshop.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject[] definitions = [.. JsonEdit.Objects(root, "definitions")];
+        ILookup<long, JsonObject> stations = definitions.Where(IsStation).ToLookup(definition => JsonEdit.Id(definition, "baseGameAssetId"));
+        GameThing[] bases = [.. stations.Select(station => Names.Of(station.Key))];
+        long[] order = [.. (JsonEdit.List(root, "stationOrder") ?? []).Select(id => (long)(JsonEdit.Number(id) ?? 0))];
+    }
+    <div class="cards two">
+        <GroupCard Title="New raiders start with" Icon="🎁"><IdBag Owner="root" Name="startingStations" Things="bases" /></GroupCard>
+        <GroupCard Title="Currencies shown" Icon="🪙"><IdBag Owner="root" Name="currencies" ByName="true" Things="Names.Book.Items.Where(item => item.Category == 17)" /></GroupCard>
+    </div>
+    <div class="cards">
+        @foreach (IGrouping<long, JsonObject> station in stations.OrderBy(station => Array.IndexOf(order, station.Key) is var at and >= 0 ? at : int.MaxValue))
+        {
+            <GroupCard @key="station.Key" Title="@Names.Of(station.Key).Name" Icon="🏗️" Note="@Display.Count(station.Count(), "level")">
+                <Actions>
+                    @if (JsonEdit.List(root, "stationOrder") is { } places && Array.IndexOf(order, station.Key) is var place and >= 0)
+                    {
+                        <button type="button" class="quiet" title="Earlier in the workshop" disabled="@(place == 0)" @onclick="() => scope.Edit(() => JsonEdit.Move(places, place, -1))">↑</button>
+                        <button type="button" class="quiet" title="Later in the workshop" disabled="@(place == order.Length - 1)" @onclick="() => scope.Edit(() => JsonEdit.Move(places, place, 1))">↓</button>
+                    }
+                </Actions>
+                <ChildContent>
+                    @foreach (JsonObject level in station.OrderBy(level => JsonEdit.Number(level, "qualityLevel")))
+                    {
+                        if (JsonEdit.Group(level, "upgrade") is not { } upgrade)
+                        {
+                            continue;
+                        }
+
+                        <div class="ladder">
+                            <span class="ladder-step">@Words.Roman((int)(JsonEdit.Number(level, "qualityLevel") ?? 0) + 1) ➜ @Words.Roman((int)(JsonEdit.Number(level, "qualityLevel") ?? 0) + 2)</span>
+                            <CostEditor Holder="upgrade" />
+                            @if (JsonEdit.Group(upgrade, "requirements") is { } needs && JsonEdit.Objects(needs, "itemRequirements").Any())
+                            {
+                                <span class="upgrade-needs">🔒 <ItemBag Owner="needs" Name="itemRequirements" /></span>
+                            }
+                        </div>
+                    }
+                    @if (!station.Any(level => level.ContainsKey("upgrade")))
+                    {
+                        <span class="hint">No upgrades</span>
+                    }
+                </ChildContent>
+            </GroupCard>
+        }
+    </div>
+    <GroupCard Title="Behind the scenes" Icon="🧷" Folded="true" Wide="true" Help="How the workshop is stored in accounts. Change it only if you know why.">
+        <JsonForm Node="root" Skip="@(["definitions", "startingStations", "stationOrder", "currencies"])" />
+        @foreach (JsonObject definition in definitions)
+        {
+            <Internals @key="definition" Node="definition" Path="@(["definitions"])" Skip="@(["upgrade"])" Title="@Names.Of(JsonEdit.Id(definition, "gameAssetId")).Name" />
+        }
+    </GroupCard>
+</Scoped>
+
+@code {
+    private static bool IsStation(JsonObject definition) => JsonEdit.Text(definition, "itemType") == "Generator";
+}

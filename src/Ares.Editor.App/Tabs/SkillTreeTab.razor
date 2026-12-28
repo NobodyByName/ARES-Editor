@@ -1,0 +1,99 @@
+@inherits TabBase
+@* The skill tree as the game shows it: three branches growing from their roots. *@
+<Scoped Session="Session" FileName="skill-tree.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject tree = JsonEdit.Group(root, "tree") ?? [];
+        Dictionary<long, JsonObject> nodes = JsonEdit.Objects(tree, "nodes").ToDictionary(node => JsonEdit.Id(node, NodeId));
+        Dictionary<long, (double X, double Y)> places = SkillLayout.Place(tree);
+        JsonObject? selected = nodes.GetValueOrDefault(_selected);
+        double width = places.Count == 0 ? 1 : places.Values.Max(place => place.X) + 1;
+        double height = places.Count == 0 ? 1 : places.Values.Max(place => place.Y) + 1;
+    }
+    <JsonForm Node="root" Skip="@(["tree"])" />
+    <div class="map-layout">
+        <svg class="skill-tree" viewBox="@Looks.Css(-0.7 * Cell) @Looks.Css(-0.9 * Cell) @Looks.Css((width + 0.4) * Cell) @Looks.Css((height + 0.5) * Cell)">
+            @foreach ((long id, JsonObject node) in nodes)
+            {
+                @foreach (long child in SkillLayout.Links(node, "childNodeIds").Where(places.ContainsKey))
+                {
+                    <line class="branch" x1="@At(places[id].X)" y1="@At(places[id].Y)" x2="@At(places[child].X)" y2="@At(places[child].Y)" style="--tint:@ColorOf(node)" />
+                }
+            }
+            @foreach ((long id, JsonObject node) in nodes)
+            {
+                GameThing skill = Names.Of(JsonEdit.Id(node, SkillId));
+                double need = JsonEdit.Number(node, "minTotalInvestment") ?? 0;
+                <g class="skill @(id == _selected ? "on" : null)" style="--tint:@ColorOf(node)" transform="translate(@At(places[id].X) @At(places[id].Y))" @key="id" @onclick="() => _selected = id">
+                    <title>@skill.Name</title>
+                    <circle r="26" />
+                    <text class="skill-icon" y="8">@(need > 0 ? "🔒" : "⭐")</text>
+                    <text class="skill-name" y="42">@Short(skill.Name)</text>
+                    <text class="skill-max" x="20" y="-18">@Looks.Number(JsonEdit.Number(node, MaxLevel) ?? 1)</text>
+                </g>
+            }
+        </svg>
+        <aside class="map-side">
+            @if (selected is null)
+            {
+                <div class="empty"><span class="big-icon">👆</span><strong>Click a skill</strong><span>The small number is its highest level. 🔒 needs points spent first.</span></div>
+            }
+            else
+            {
+                GameThing skill = Names.Of(JsonEdit.Id(selected, SkillId));
+                <div @key="_selected" style="--tint:@ColorOf(selected)">
+                    <h2>⭐ @skill.Name</h2>
+                    <span class="badge">@JsonEdit.Text(selected, "category")</span>
+                    <div class="tiles">
+                        <div class="field-tile wide"><span class="field-label">🎓 Levels</span>
+                            <span class="pips" role="radiogroup" aria-label="Levels">
+                                @for (int pip = 1; pip <= Math.Max(5, skill.MaxStack); pip++)
+                                {
+                                    int value = pip;
+                                    <button type="button" class="@(pip <= JsonEdit.Number(selected, MaxLevel) ? "on" : null)" aria-label="@pip" @onclick="() => scope.Edit(() => JsonEdit.Set(selected, MaxLevel, value))"></button>
+                                }
+                            </span></div>
+                        <div class="field-tile wide"><span class="field-label">🔒 Points in this branch first</span>
+                            <NumberInput Class="tile-input" Integer="true" Min="0" Label="Points first" Value="@JsonEdit.Number(selected, "minTotalInvestment")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(selected, "minTotalInvestment", value ?? 0)))" /></div>
+                        <div class="field-tile wide"><span class="field-label">🔁 Skill in this place</span>
+                            <ThingPicker Things="Names.Book.Skills" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(selected, SkillId, thing.Id))"><ItemTile Thing="skill" /></ThingPicker></div>
+                        <div class="field-tile wide"><span class="field-label">🔗 Needs every skill before it</span><JsonField Node="selected" Name="requireAllParents" Spec="@(new FieldSpec("Needs every skill before it", FieldKind.Toggle))" /></div>
+                    </div>
+                    <Internals Node="selected" Path="@(["tree", "nodes"])" Skip="@(["characterSkillId", "maxLevel", "minTotalInvestment", "requireAllParents"])" Title="Place in the tree" />
+                </div>
+            }
+        </aside>
+    </div>
+    <h3>🔀 Choices <span class="hint">only so many skills of each can be taken</span></h3>
+    <div class="cards">
+        @foreach (JsonObject group in JsonEdit.Objects(tree, "groups"))
+        {
+            <GroupCard @key="group" Title="@string.Join(" / ", SkillLayout.Links(group, "nodeIds").Select(id => nodes.TryGetValue(id, out JsonObject? node) ? Names.Of(JsonEdit.Id(node, SkillId)).Name : "?"))" Icon="🔀">
+                <JsonForm Node="group" Path="@(["tree", "groups"])" Only="@(["maxSelectable", "minTotalInvestmentOverridePerUnlock"])" />
+                <Internals Node="group" Path="@(["tree", "groups"])" Names="@(["groupId", "nodeIds"])" />
+            </GroupCard>
+        }
+    </div>
+    <Internals Node="tree" Path="@(["tree"])" Names="@(["rootNodeIds"])" />
+</Scoped>
+
+@code {
+    private const double Cell = 100;
+    private const string NodeId = "nodeId";
+    private const string SkillId = "characterSkillId";
+    private const string MaxLevel = "maxLevel";
+
+    private long _selected;
+
+    private static string At(double cells) => Looks.Css(cells * Cell);
+
+    private static string Short(string name) => name.Length > 15 ? $"{name[..14].TrimEnd()}…" : name;
+
+    private static string ColorOf(JsonObject node) => JsonEdit.Text(node, "category") switch
+    {
+        "Conditioning" => "#6fbf5e",
+        "Mobility" => "#f2c94c",
+        "Survival" => "#e2674a",
+        _ => "#7d93a8",
+    };
+}

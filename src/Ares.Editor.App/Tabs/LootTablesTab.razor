@@ -1,0 +1,77 @@
+@inherits TabBase
+@* What containers hold: quality tiers, what each place and each kind of container draws from. *@
+<Scoped Session="Session" FileName="loot-contents.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+    }
+    <div class="tabs" role="tablist">
+        @foreach ((string key, string icon, string title) in s_parts)
+        {
+            <button type="button" role="tab" class="@(_part == key ? "on" : null)" @onclick="() => Open(key)">@icon @title</button>
+        }
+    </div>
+    @switch (_part)
+    {
+        case Tiers:
+            <div class="cards">
+                <GroupCard Title="How many stacks a container holds" Icon="🔢">
+                    <WeightBars List="JsonEdit.List(root, Stacks) ?? []" LabelOf="@(entry => $"{Looks.Number(JsonEdit.Number(entry, "target") ?? 0)} stacks")" />
+                </GroupCard>
+                <GroupCard Title="How often each tier is drawn" Icon="💎">
+                    <WeightBars List="JsonEdit.List(root, Tiers) ?? []" LabelOf="@(entry => JsonEdit.Text(entry, "name") ?? string.Empty)" />
+                </GroupCard>
+            </div>
+            <div class="cards">
+                @foreach (JsonObject tier in JsonEdit.Objects(root, Tiers))
+                {
+                    <GroupCard @key="tier" Title="@(JsonEdit.Text(tier, "name") ?? "Tier")" Icon="💎"><JsonForm Node="tier" Path="@([Tiers])" Others="[.. JsonEdit.Objects(root, Tiers)]" Optional="true" /></GroupCard>
+                }
+            </div>
+            <JsonForm Node="root" Only="@(["firstStackTier", "excludedDropTags"])" />
+            @if (JsonEdit.Group(root, "extraStack") is { } extra)
+            {
+                <GroupCard Title="One more stack on top" Icon="➕" Wide="true">
+                    <JsonForm Node="extra" Path="@(["extraStack"])" Skip="@(["entries"])" />
+                    <LootEntries List="@(JsonEdit.List(extra, "entries") ?? [])" Kinds="true" />
+                </GroupCard>
+            }
+            break;
+        case Loose:
+            @if (JsonEdit.Group(root, Loose) is { } loose)
+            {
+                <JsonForm Node="loose" Path="@([Loose])" Skip="@(["pools"])" />
+                <div class="cards">
+                    @foreach (JsonObject pool in JsonEdit.Objects(loose, "pools"))
+                    {
+                        <PoolCard @key="pool" Pool="pool" List="@(JsonEdit.List(loose, "pools")!)" Path="@([Loose, "pools"])" />
+                    }
+                </div>
+            }
+            break;
+        default:
+            JsonArray list = JsonEdit.List(root, _part) ?? [];
+            JsonObject[] found = [.. list.OfType<JsonObject>().Where(entry => OfferSearch.Matches(Names, entry, _query))];
+            <SearchBar @bind-Query="_query" Placeholder="Search pools, items, tags…"><span class="count">@found.Length</span></SearchBar>
+            <div class="cards">
+                @foreach (JsonObject pool in found)
+                {
+                    <PoolCard @key="pool" Pool="pool" List="list" Path="@([_part])" />
+                }
+            </div>
+            break;
+    }
+</Scoped>
+
+@code {
+    private const string Tiers = "tiers";
+    private const string Stacks = "targetStacks";
+    private const string Loose = "looseItems";
+
+    private static readonly (string Key, string Icon, string Title)[] s_parts =
+        [(Tiers, "💎", "Quality & amounts"), ("typePools", "🗄️", "Special containers"), ("tablePools", "🏢", "Places"), ("profiles", "🎚️", "Adjustments"), (Loose, "🍎", "Loose items")];
+
+    private string _part = Tiers;
+    private string _query = string.Empty;
+
+    private void Open(string part) => (_part, _query) = (part, string.Empty);
+}

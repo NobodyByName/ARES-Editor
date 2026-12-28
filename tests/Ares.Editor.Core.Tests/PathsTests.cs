@@ -37,6 +37,20 @@ public sealed class PathsTests : IDisposable
     }
 
     [Fact]
+    public void The_changes_folder_is_the_one_the_server_uses()
+    {
+        Assert.Equal(Path.Combine(_folder.Path, "my-changes"), ServerLocation.Resolve(_folder.Path).ChangesDirectory);
+        string content = Path.Combine(_folder.Path, "server", "content");
+        string gameData = Path.Combine(_folder.Path, "run", "gamedata");
+        Assert.Equal(Path.Combine(_folder.Path, "server", "my-changes"), ServerLocation.FromDirectories(content, gameData).ChangesDirectory);
+
+        _folder.Write("run/ares-host.conf", "content-dir = ../server/content\nmy-changes-dir = mine\n");
+
+        Assert.Equal(Path.Combine(_folder.Path, "run", "mine"), ServerLocation.FromDirectories(content + "/", gameData).ChangesDirectory);
+        Assert.Equal("/srv/mine", ServerLocation.FromDirectories(content, gameData, "/srv/mine/").ChangesDirectory);
+    }
+
+    [Fact]
     public void A_malformed_configuration_or_missing_folder_is_refused()
     {
         _folder.Write(ServerLocation.ConfigFileName, "no separator");

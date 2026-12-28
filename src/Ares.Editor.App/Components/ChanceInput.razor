@@ -1,0 +1,31 @@
+@* A chance in percent that can be left to what is above: then the input shows that one in grey. *@
+<span class="chance-input @(Own is null ? "from-above" : null)" title="@(Own is null ? From : "Set here")" @onclick:stopPropagation="true">
+    <span class="bar" style="--share:@Looks.Css(Math.Clamp((Own ?? Above) * 100, 0, 100))%"></span>
+    <NumberInput Class="tile-input small" Value="@(Own is { } own ? Math.Round(own * 100, 4) : null)" Optional="true" Min="0" Max="100" Placeholder="@Display.Number(Math.Round(Above * 100, 4))" Label="@Label" Title="@(Own is null ? From : "Percent")"
+                 ValueChanged="value => ValueChanged.InvokeAsync(value is { } percent ? Math.Round(percent / 100, 8) : null)" />
+    <span class="unit">%</span>
+    <button type="button" class="quiet reset" title="@($"Back to {From}")" disabled="@(Own is null)" @onclick="() => ValueChanged.InvokeAsync(null)">↺</button>
+</span>
+
+@code {
+    /// <summary>The own chance from 0 to 1, or null.</summary>
+    [Parameter]
+    public double? Own { get; set; }
+
+    /// <summary>The chance that counts without an own one.</summary>
+    [Parameter]
+    public double Above { get; set; }
+
+    /// <summary>Where <see cref="Above"/> comes from, for the tooltips.</summary>
+    [Parameter]
+    public string From { get; set; } = "the default";
+
+    /// <summary>Accessible name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Called with the new chance, or null to leave it to what is above.</summary>
+    [Parameter]
+    public EventCallback<double?> ValueChanged { get; set; }
+}

@@ -1,157 +1,102 @@
-@* One list of a contents profile: its only matches, weights or additions, with the inherited ones greyed. *@
-
-<span class="field-label">@Title <span class="hint">(@Help)</span></span>
-@switch (Kind)
-{
-    case ProfileList.Only:
-        if (Profile?.Only is { } only)
-        {
-            <div class="chips">
-                @foreach (LootMatch match in only)
-                {
-                    <span class="chip" title="@match.Text">
-                        @ProfileTarget.Label(match, Items)
-                        <button class="chip-remove" aria-label="@($"Remove {match.Text}")" @onclick="() => Edit(() => Profile.RemoveOnly(match))">✕</button>
-                    </span>
-                }
-            </div>
-            @if (Inherited.Only is { } replaced)
-            {
-                <p class="hint">Replaces the list of @replaced.Profile.Name.</p>
-            }
-        }
-        else if (Inherited.Only is { } inherited)
-        {
-            <div class="chips">
-                @foreach (LootMatch match in inherited.Value)
-                {
-                    <span class="chip inherited-chip" title="@($"{match.Text}, from {inherited.Profile.Name}")">@ProfileTarget.Label(match, Items)</span>
-                }
-            </div>
-            <p class="hint">From @inherited.Profile.Name. A match added here starts this profile's own list, which replaces it.</p>
-        }
-        else
-        {
-            <p class="hint">Every item the source offers.</p>
-        }
-
-        break;
-    case ProfileList.Weights:
-        IReadOnlyList<LootWeight> weights = Profile?.Weights ?? (IReadOnlyList<LootWeight>)[];
-        ProfileValue<LootWeight>[] inheritedWeights = [.. Inherited.Weights.Where(entry => weights.All(own => own.Key != entry.Value.Key))];
-        if (weights.Count + inheritedWeights.Length == 0)
-        {
-            <p class="hint">No weights: every item counts 1.</p>
-        }
-        else
-        {
-            <table class="grid-table profile-table">
-                <tbody>
-                    @foreach (LootWeight weight in weights)
-                    {
-                        <tr @key="weight">
-                            <td title="@weight.Text">@ProfileTarget.Label(weight, Items)</td>
-                            <td><NumberInput Value="weight.Multiplier" Min="0" Label="@($"Multiplier of {weight.Text}")" Title="Multiplier on the pick weight; 0 removes the items"
-                                             ValueChanged="value => Edit(() => weight.Multiplier = value ?? 1)" /></td>
-                            <td><button class="quiet remove" aria-label="@($"Remove {weight.Text}")" @onclick="() => Edit(() => Profile!.RemoveWeight(weight))">✕</button></td>
-                        </tr>
-                    }
-                    @foreach (ProfileValue<LootWeight> entry in inheritedWeights)
-                    {
-                        <tr @key="entry.Value" class="inherited-row">
-                            <td title="@($"{entry.Value.Text}, from {entry.Profile.Name}")">@ProfileTarget.Label(entry.Value, Items)</td>
-                            <td><span class="inherited" title="@($"From {entry.Profile.Name}")">×@Display.Number(entry.Value.Multiplier)</span></td>
-                            <td>
-                                @if (Profile is not null)
-                                {
-                                    <button class="quiet add" title="Give this profile its own weight for it"
-                                            @onclick="() => Edit(() => Profile.AddWeight(entry.Value.DropTag, entry.Value.Item, entry.Value.Multiplier))">+</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-
-        break;
-    default:
-        IReadOnlyList<LootAddition> additions = Profile?.Additions ?? (IReadOnlyList<LootAddition>)[];
-        ProfileValue<LootAddition>[] inheritedAdditions = [.. Inherited.Additions.Where(entry => additions.All(own => own.Key != entry.Value.Key))];
-        if (additions.Count + inheritedAdditions.Length == 0)
-        {
-            <p class="hint">Nothing added.</p>
-        }
-        else
-        {
-            <table class="grid-table profile-table">
-                <tbody>
-                    @foreach (LootAddition addition in additions)
-                    {
-                        <tr @key="addition">
-                            <td title="@addition.Text">@ProfileTarget.Label(addition, Items)</td>
-                            <td class="range">
-                                <NumberInput Value="addition.Amount.Min" Integer="true" Min="1" Label="Smallest stack"
-                                             ValueChanged="value => SetAmount(addition, value, addition.Amount.Max, minChanged: true)" />
-                                <span>–</span>
-                                <NumberInput Value="addition.Amount.Max" Integer="true" Min="1" Label="Largest stack"
-                                             ValueChanged="value => SetAmount(addition, addition.Amount.Min, value, minChanged: false)" />
-                            </td>
-                            <td>
-                                <select class="tier-select" aria-label="Tier" title="Tier the item counts in" @onchange="args => SetTier(addition, args.Value as string)">
-                                    <option value="" selected="@(addition.Tier is null)">own tier</option>
-                                    @foreach (string tier in Tiers)
-                                    {
-                                        <option value="@tier" selected="@(addition.Tier == tier)">@tier</option>
-                                    }
-                                </select>
-                            </td>
-                            <td><button class="quiet remove" aria-label="@($"Remove {addition.Text}")" @onclick="() => Edit(() => Profile!.RemoveAddition(addition))">✕</button></td>
-                        </tr>
-                    }
-                    @foreach (ProfileValue<LootAddition> entry in inheritedAdditions)
-                    {
-                        <tr @key="entry.Value" class="inherited-row">
-                            <td title="@($"{entry.Value.Text}, from {entry.Profile.Name}")">@ProfileTarget.Label(entry.Value, Items)</td>
-                            <td class="inherited">×@Amount(entry.Value.Amount)</td>
-                            <td class="inherited">@(entry.Value.Tier ?? "own tier")</td>
-                            <td>
-                                @if (Profile is not null)
-                                {
-                                    <button class="quiet add" title="Give this profile its own addition of it" @onclick="() => Override(entry.Value)">+</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-
-        break;
+@* One list of a contents profile: what it keeps to, makes more or less common, or adds. What comes from a wider kind is greyed. *@
+@{
+    (string title, string icon, string help) = s_words[Kind];
 }
-@if (Profile is not null)
-{
-    <div class="add-line">
-        <select class="match-kind" aria-label="Match by" @bind="_matchBy">
-            <option value="item">Item</option>
-            <option value="dropTag">Drop tag</option>
-        </select>
-        @if (_matchBy == "item")
+<GroupCard Title="@title" Icon="@icon" Help="@help">
+    <div class="bag">
+        @switch (Kind)
         {
-            <ItemPicker Items="Items" ClearOnPick="true" Placeholder="Type part of an item's name…" Label="@($"Item to add to {Title}")"
-                        ValueChanged="name => Add(null, name)" />
+            case ProfileList.Only:
+                @if (Profile?.Only is { } only)
+                {
+                    @foreach (LootMatch match in only)
+                    {
+                        <MatchTile Session="Session" Item="@match.Item" DropTag="@match.DropTag" @key="match">
+                            <button type="button" class="tile-remove" aria-label="@($"Remove {match.Text}")" @onclick="() => Edit(() => Profile.RemoveOnly(match))">✕</button>
+                        </MatchTile>
+                    }
+                }
+                else if (Inherited.Only is { } inherited)
+                {
+                    @foreach (LootMatch match in inherited.Value)
+                    {
+                        <MatchTile Session="Session" Item="@match.Item" DropTag="@match.DropTag" Class="from-above" @key="match" />
+                    }
+                }
+                else
+                {
+                    <span class="hint">Anything that fits.</span>
+                }
+
+                break;
+            case ProfileList.Weights:
+                @foreach (LootWeight weight in Weights)
+                {
+                    <MatchTile Session="Session" Item="@weight.Item" DropTag="@weight.DropTag" @key="weight">
+                        <span class="times">×</span>
+                        <NumberInput Class="tile-input small" Value="weight.Multiplier" Min="0" Label="@($"How much more often {weight.Text}")" Title="2 is twice as often, 0.5 half as often, 0 never" ValueChanged="value => Edit(() => weight.Multiplier = value ?? 1)" />
+                        <button type="button" class="tile-remove" aria-label="@($"Remove {weight.Text}")" @onclick="() => Edit(() => Profile!.RemoveWeight(weight))">✕</button>
+                    </MatchTile>
+                }
+                @foreach (ProfileValue<LootWeight> entry in Inherited.Weights.Where(entry => Weights.All(own => own.Key != entry.Value.Key)))
+                {
+                    <MatchTile Session="Session" Item="@entry.Value.Item" DropTag="@entry.Value.DropTag" Class="from-above" @key="entry.Value">
+                        <span class="tile-amount">×@Display.Number(entry.Value.Multiplier)</span>
+                        @if (Profile is not null)
+                        {
+                            <button type="button" class="tile-remove" title="@($"From {entry.Profile.Name}. Change it here only")" @onclick="() => Edit(() => Profile.AddWeight(entry.Value.DropTag, entry.Value.Item, entry.Value.Multiplier))">✏️</button>
+                        }
+                    </MatchTile>
+                }
+
+                break;
+            default:
+                @foreach (LootAddition addition in Additions)
+                {
+                    <MatchTile Session="Session" Item="@addition.Item" DropTag="@addition.DropTag" @key="addition">
+                        <span class="times">×</span>
+                        <CountInput Min="addition.Amount.Min" Max="addition.Amount.Max" Floor="1" Label="@($"of {addition.Text}")" Changed="range => SetAmount(addition, range)" />
+                        <select class="tier-select" aria-label="Counts as" title="How rare it is here" @onchange="args => SetTier(addition, args.Value as string)">
+                            <option value="" selected="@(addition.Tier is null)">its own rarity</option>
+                            @foreach (string tier in Tiers)
+                            {
+                                <option value="@tier" selected="@(addition.Tier == tier)">@ContentOddsPanel.TierIcon(tier) @tier</option>
+                            }
+                        </select>
+                        <button type="button" class="tile-remove" aria-label="@($"Remove {addition.Text}")" @onclick="() => Edit(() => Profile!.RemoveAddition(addition))">✕</button>
+                    </MatchTile>
+                }
+                @foreach (ProfileValue<LootAddition> entry in Inherited.Additions.Where(entry => Additions.All(own => own.Key != entry.Value.Key)))
+                {
+                    <MatchTile Session="Session" Item="@entry.Value.Item" DropTag="@entry.Value.DropTag" Class="from-above" @key="entry.Value">
+                        <span class="tile-amount">×@Amount(entry.Value.Amount)</span>
+                        @if (Profile is not null)
+                        {
+                            <button type="button" class="tile-remove" title="@($"From {entry.Profile.Name}. Change it here only")" @onclick="() => Override(entry.Value)">✏️</button>
+                        }
+                    </MatchTile>
+                }
+
+                break;
         }
-        else
+        @if (Profile is not null)
         {
-            <input list="@DropTagList" @bind="_dropTag" placeholder="Item.Drop.…" spellcheck="false" aria-label="@($"Drop tag to add to {Title}")" />
-            <button disabled="@string.IsNullOrWhiteSpace(_dropTag)" @onclick="() => Add(_dropTag!.Trim(), null)">Add</button>
+            <MatchPicker Session="Session" Items="Items" ItemsFirst="@(Kind == ProfileList.Add)" Label="Add" OnPick="Add" />
         }
     </div>
-}
+    @if (Kind == ProfileList.Only && Inherited.Only is { } above)
+    {
+        <p class="hint">@(Profile?.Only is null ? $"From {above.Profile.Name}. Adding one here starts a list of its own." : $"Used in place of the list of {above.Profile.Name}.")</p>
+    }
+</GroupCard>
 
 @code {
-    private string _matchBy = "item";
-    private string? _dropTag;
+    private static readonly Dictionary<ProfileList, (string Title, string Icon, string Help)> s_words = new()
+    {
+        [ProfileList.Only] = ("Nothing but these", "🎯", "Only what is listed here can be inside"),
+        [ProfileList.Weights] = ("More or less often", "⚖️", "2 is twice as often, 0.5 half as often, 0 never"),
+        [ProfileList.Add] = ("Also these", "➕", "Things that would never be inside otherwise"),
+    };
 
     /// <summary>The editor session.</summary>
     [Parameter]
@@ -181,24 +126,9 @@
     [EditorRequired]
     public IReadOnlyList<string> Tiers { get; set; } = [];
 
-    /// <summary>Id of the datalist of drop tags.</summary>
-    [Parameter]
-    [EditorRequired]
-    public string DropTagList { get; set; } = string.Empty;
+    private IReadOnlyList<LootWeight> Weights => Profile?.Weights ?? (IReadOnlyList<LootWeight>)[];
 
-    private string Title => Kind switch
-    {
-        ProfileList.Only => "Only",
-        ProfileList.Weights => "Weights",
-        _ => "Add",
-    };
-
-    private string Help => Kind switch
-    {
-        ProfileList.Only => "keeps only the items matching one of these",
-        ProfileList.Weights => "multiplier on the pick weight of matching items; 0 removes them",
-        _ => "items the source does not offer, whatever their placement lists say",
-    };
+    private IReadOnlyList<LootAddition> Additions => Profile?.Additions ?? (IReadOnlyList<LootAddition>)[];
 
     private static string Amount(LootCount amount) =>
         amount.Min == amount.Max ? Display.Number(amount.Min) : $"{Display.Number(amount.Min)}–{Display.Number(amount.Max)}";
@@ -209,9 +139,21 @@
         Session.Edited();
     }
 
-    private void Add(string? dropTag, string? item)
+    // Something already listed is not listed twice.
+    private void Add((string? DropTag, string? Item) picked)
     {
-        if (Profile is not { } profile || string.IsNullOrWhiteSpace(dropTag ?? item))
+        if (Profile is not { } profile)
+        {
+            return;
+        }
+
+        IEnumerable<LootMatch> listed = Kind switch
+        {
+            ProfileList.Only => profile.Only ?? (IEnumerable<LootMatch>)[],
+            ProfileList.Weights => Weights,
+            _ => Additions,
+        };
+        if (listed.Any(match => match.DropTag == picked.DropTag && match.Item == picked.Item))
         {
             return;
         }
@@ -219,17 +161,15 @@
         switch (Kind)
         {
             case ProfileList.Only:
-                Edit(() => profile.AddOnly(dropTag, item));
+                Edit(() => profile.AddOnly(picked.DropTag, picked.Item));
                 break;
             case ProfileList.Weights:
-                Edit(() => profile.AddWeight(dropTag, item, 1));
+                Edit(() => profile.AddWeight(picked.DropTag, picked.Item, 2));
                 break;
             default:
-                Edit(() => profile.AddAddition(dropTag, item, 1, 1));
+                Edit(() => profile.AddAddition(picked.DropTag, picked.Item, 1, 1));
                 break;
         }
-
-        _dropTag = null;
     }
 
     private void Override(LootAddition inherited)
@@ -241,14 +181,14 @@
         });
     }
 
-    private void SetAmount(LootAddition addition, double? min, double? max, bool minChanged)
+    private void SetAmount(LootAddition addition, (int Min, int Max)? range)
     {
-        if (RuleLootEditor.Range(min, max, minChanged) is { } range)
+        if (range is { } set)
         {
             Edit(() =>
             {
-                addition.Amount.Min = range.Min;
-                addition.Amount.Max = range.Max;
+                addition.Amount.Min = set.Min;
+                addition.Amount.Max = set.Max;
             });
         }
     }

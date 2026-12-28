@@ -1,19 +1,32 @@
-@* The container tag hierarchy with the map's counts and each tag's own spawn chance from loot-spawn.json. *@
-
-<details class="side-section" open>
-    <summary>Tags</summary>
-    <p class="hint">Click a tag to highlight its containers and open its contents profile. Chance: the tag's own <code>chances</code> entry; grey values are inherited. P: the tag has a profile.</p>
-    <div class="tag-tree" role="tree">
-        @foreach (LootTagNode root in Tree.Roots)
-        {
-            @Node(root, 0)
-        }
-    </div>
-</details>
+@* The kinds of container on the map, how many there are, and how often each spawns. *@
+@{
+    LootTagNode[] shown = _query.Trim().Length > 0 ? [.. All(Tree.Roots).Where(Matches)] : [.. _top];
+    int unused = shown.Count(node => CountOf(node) == 0);
+}
+<p class="hint">Click a kind to light it up on the map and change what is inside.</p>
+<input type="search" class="kind-search" placeholder="🔎 Fridge, locker, car…" value="@_query" aria-label="Find a kind of container" @oninput="args => _query = args.Value as string ?? string.Empty" />
+@if (_base is not null && _query.Trim().Length == 0)
+{
+    @Row(_base, 0, "Everything", "🌍")
+}
+<div class="tag-tree" role="tree">
+    @foreach (LootTagNode node in shown.Where(node => _showUnused || CountOf(node) > 0))
+    {
+        @Node(node, 0)
+    }
+</div>
+@if (unused > 0)
+{
+    <button type="button" class="quiet" @onclick="() => _showUnused = !_showUnused">@(_showUnused ? "Hide" : "Show") @Display.Count(unused, "kind") not on this map</button>
+}
 
 @code {
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
-    private LootTagTree? _expandedTree;
+    private LootTagTree? _shownTree;
+    private LootTagNode? _base;
+    private IReadOnlyList<LootTagNode> _top = [];
+    private string _query = string.Empty;
+    private bool _showUnused;
 
     /// <summary>The editor session.</summary>
     [Parameter]
@@ -26,70 +39,70 @@
 
     protected override void OnParametersSet()
     {
-        // Each new tree opens down to its categories.
-        if (ReferenceEquals(_expandedTree, Tree))
+        if (ReferenceEquals(_shownTree, Tree))
         {
             return;
         }
 
-        _expandedTree = Tree;
+        // The levels every container shares become one row.
+        _shownTree = Tree;
         _expanded.Clear();
-        IReadOnlyList<LootTagNode> level = Tree.Roots;
-        while (level is [{ Children.Count: > 0 } single])
+        (_base, _top) = (null, Tree.Roots);
+        while (_top is [{ Children.Count: > 0 } single])
         {
-            _expanded.Add(single.Tag);
-            level = single.Children;
+            (_base, _top) = (single, single.Children);
         }
     }
 
+    private static IEnumerable<LootTagNode> All(IEnumerable<LootTagNode> nodes) => nodes.SelectMany(node => All(node.Children).Prepend(node));
+
+    private int CountOf(LootTagNode node) => Session.TagCounts.GetValueOrDefault(node.Tag);
+
+    private bool Matches(LootTagNode node) => Words.Of(node.Segment).Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase);
+
     private RenderFragment Node(LootTagNode node, int depth) =>
         @<div @key="node.Tag" role="treeitem" aria-expanded="@(node.Children.Count == 0 ? null : _expanded.Contains(node.Tag) ? "true" : "false")">
-            @{
-                int count = Session.TagCounts.GetValueOrDefault(node.Tag);
-                KeyValuePair<string, double>? chance = LootMatching.ChanceOf(Spawn, node.Tag);
-                bool own = chance is { } entry && string.Equals(entry.Key, node.Tag, StringComparison.OrdinalIgnoreCase);
-                bool selected = string.Equals(Session.SelectedTag, node.Tag, StringComparison.OrdinalIgnoreCase);
-            }
-            <div class="tree-row @(selected ? "selected" : null) @(count == 0 ? "unused" : null)" style="padding-left: @(depth * 12)px"
-                 title="@node.Tag" @onclick="() => Session.SelectTag(selected ? null : node.Tag)">
-                @if (node.Children.Count > 0)
-                {
-                    <button class="twisty" aria-label="@(_expanded.Contains(node.Tag) ? "Collapse" : "Expand")" @onclick="() => Toggle(node)" @onclick:stopPropagation="true">
-                        @(_expanded.Contains(node.Tag) ? "▾" : "▸")
-                    </button>
-                }
-                else
-                {
-                    <span class="twisty"></span>
-                }
-                <span class="tree-label">@node.Segment</span>
-                @if (Session.Workspace!.Contents.Profiles.FirstOrDefault(known => known.Tag is { } profileTag && string.Equals(profileTag, node.Tag, StringComparison.OrdinalIgnoreCase)) is { } profile)
-                {
-                    <span class="profile-mark" title="@($"Contents profile {profile.Name}")">P</span>
-                }
-                <span class="count">@count</span>
-                <span class="tree-chance" @onclick:stopPropagation="true">
-                    @if (own)
-                    {
-                        <NumberInput Value="chance!.Value.Value" Optional="true" Min="0" Max="1" Label="@($"Chance of {node.Tag}")"
-                                     Title="Own chance (0 to 1); clear to inherit" ValueChanged="value => SetChance(chance.Value.Key, value)" />
-                        <button class="quiet remove" title="Remove the tag's own chance" @onclick="() => SetChance(chance.Value.Key, null)">✕</button>
-                    }
-                    else
-                    {
-                        <span class="inherited" title="@(chance is { } parent ? $"Inherited from {parent.Key}" : "No chance applies: 0")">@Display.Number(chance?.Value ?? 0)</span>
-                        <button class="quiet add" title="Give the tag its own chance" @onclick="() => SetChance(node.Tag, chance?.Value ?? 0)">+</button>
-                    }
-                </span>
-            </div>
+            @Row(node, depth, null, null)
             @if (_expanded.Contains(node.Tag))
             {
-                @foreach (LootTagNode child in node.Children)
+                @foreach (LootTagNode child in node.Children.Where(child => _showUnused || CountOf(child) > 0))
                 {
                     @Node(child, depth + 1)
                 }
             }
         </div>;
+
+    private RenderFragment Row(LootTagNode node, int depth, string? name, string? icon)
+    {
+        int count = CountOf(node);
+        KeyValuePair<string, double>? chance = LootMatching.ChanceOf(Spawn, node.Tag);
+        bool own = chance is { } entry && string.Equals(entry.Key, node.Tag, StringComparison.OrdinalIgnoreCase);
+        KeyValuePair<string, double>? above = own ? LootMatching.ChanceOf(Spawn, Parent(node.Tag)) : chance;
+        bool selected = string.Equals(Session.SelectedTag, node.Tag, StringComparison.OrdinalIgnoreCase);
+        LootProfile? profile = Session.Workspace!.Contents.Profiles.FirstOrDefault(known => string.Equals(known.Tag, node.Tag, StringComparison.OrdinalIgnoreCase));
+        return
+            @<div class="kind-row @(selected ? "selected" : null) @(count == 0 ? "unused" : null) @(name is null ? null : "base")" style="--depth:@depth" title="@node.Tag" @onclick="() => Session.SelectTag(selected ? null : node.Tag)">
+                @if (name is null && node.Children.Count > 0)
+                {
+                    <button type="button" class="twisty" aria-label="@(_expanded.Contains(node.Tag) ? "Collapse" : "Expand")" @onclick="() => Toggle(node)" @onclick:stopPropagation="true">@(_expanded.Contains(node.Tag) ? "▾" : "▸")</button>
+                }
+                else
+                {
+                    <span class="twisty"></span>
+                }
+                <span class="kind-icon">@(icon ?? Looks.TagIcon(node.Tag))</span>
+                <span class="kind-name">@(name ?? Words.Of(node.Segment))</span>
+                @if (profile is not null)
+                {
+                    <span title="@($"Has its own contents: {profile.Name}")">🎁</span>
+                }
+                <span class="count" title="On this map">@Looks.Number(count)</span>
+                <ChanceInput Own="@(own ? chance!.Value.Value : null)" Above="@(above?.Value ?? 0)" From="@(above is { } from ? $"{Looks.KindName(from.Key)}'s chance" : "never")" Label="@($"Chance of {Words.OfTag(node.Tag)}")"
+                             ValueChanged="value => SetChance(own ? chance!.Value.Key : node.Tag, value)" />
+            </div>;
+    }
+
+    private static string Parent(string tag) => tag.LastIndexOf('.') is var dot and > 0 ? tag[..dot] : string.Empty;
 
     private void Toggle(LootTagNode node)
     {

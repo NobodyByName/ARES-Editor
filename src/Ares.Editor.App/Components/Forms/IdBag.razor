@@ -1,0 +1,68 @@
+@* A list of ids, or of technical names, as tiles. *@
+<div class="bag">
+    @{
+        JsonArray list = JsonEdit.List(Owner, Name) ?? [];
+        int shown = _all ? list.Count : Math.Min(list.Count, Limit);
+    }
+    @for (int index = 0; index < shown; index++)
+    {
+        int position = index;
+        <ItemTile Thing="ThingOf(list[index])">
+            <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => Scope.Edit(() => list.RemoveAt(position))">✕</button>
+        </ItemTile>
+    }
+    @if (list.Count > shown)
+    {
+        <button type="button" class="quiet" @onclick="() => _all = true">@(list.Count - shown) more…</button>
+    }
+    <ThingPicker Things="Things ?? Scope.Names.Book.Items" Label="@Label" OnPick="Add" />
+</div>
+
+@code {
+    private bool _all;
+
+    /// <summary>The object that holds the list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Owner { get; set; } = null!;
+
+    /// <summary>The list's member name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>What to pick from; every item by default.</summary>
+    [Parameter]
+    public IEnumerable<GameThing>? Things { get; set; }
+
+    /// <summary>Whether the list holds technical names, not ids.</summary>
+    [Parameter]
+    public bool ByName { get; set; }
+
+    /// <summary>What the add button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add";
+
+    /// <summary>How many to show at first.</summary>
+    [Parameter]
+    public int Limit { get; set; } = 40;
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private GameThing ThingOf(JsonNode? entry) => JsonEdit.Number(entry) is { } id ? Scope.Names.Of((long)id) : Scope.Names.Of(entry?.ToString() ?? string.Empty);
+
+    private void Add(GameThing thing) => Scope.Edit(() =>
+    {
+        JsonNode entry = ByName ? JsonValue.Create(thing.TechnicalName ?? string.Empty) : JsonEdit.New(thing.Id);
+        if (JsonEdit.List(Owner, Name) is { } list)
+        {
+            list.Add(entry);
+        }
+        else
+        {
+            Owner[Name] = new JsonArray(entry);
+        }
+    });
+}

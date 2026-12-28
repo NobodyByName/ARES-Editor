@@ -19,6 +19,9 @@ public sealed record EditorSettings
     /// <summary>The game data folder last given explicitly, or null to derive it from <see cref="ServerDirectory"/>.</summary>
     public string? GameDataDirectory { get; init; }
 
+    /// <summary>The changes folder last given explicitly, or null to find it from the other folders.</summary>
+    public string? ChangesDirectory { get; init; }
+
     /// <summary>The left side panel's width in pixels as the operator last set it, or null for its default width.</summary>
     public int? LeftPanelWidth { get; init; }
 
@@ -66,7 +69,7 @@ public sealed record EditorSettings
     {
         if (ContentDirectory is not null && GameDataDirectory is not null)
         {
-            return ServerLocation.FromDirectories(ContentDirectory, GameDataDirectory);
+            return ServerLocation.FromDirectories(ContentDirectory, GameDataDirectory, ChangesDirectory);
         }
 
         return ServerDirectory is null ? null : ServerLocation.Resolve(ServerDirectory);

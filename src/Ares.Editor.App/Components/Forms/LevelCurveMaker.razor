@@ -1,0 +1,110 @@
+@using System.Globalization
+@* Makes a whole level list from a curve: pick a shape, say where it starts and ends, compare, use it. *@
+@{
+    long[] made = Made;
+}
+<div class="curve-maker">
+    <div class="curve-shapes" role="radiogroup" aria-label="Curve">
+        @foreach ((LevelCurveShape shape, string name, string about) in s_shapes)
+        {
+            <button type="button" role="radio" aria-checked="@(shape == _shape ? "true" : "false")" class="curve-shape @(shape == _shape ? "on" : null)" title="@about" @key="shape" @onclick="() => _shape = shape">
+                <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="@Line(Steps(LevelCurve.Totals(shape, 40, 1000, 1_000_000, 0.5, 1)), 40, 100, 40)" /></svg>
+                <span>@name</span>
+            </button>
+        }
+    </div>
+    <div class="tiles">
+        <div class="field-tile"><span class="field-label">🔢 Levels</span><NumberInput Class="tile-input" Integer="true" Min="1" Max="LevelCurve.MostLevels" Label="Levels" Value="_levels" ValueChanged="value => _levels = (int)(value ?? _levels)" /></div>
+        <div class="field-tile"><span class="field-label">🐣 The first level needs</span><span class="field-control"><NumberInput Class="tile-input wide" Integer="true" Min="1" Label="The first level needs" Value="_first" ValueChanged="value => _first = (long)(value ?? _first)" /> <span class="unit">XP</span></span></div>
+        <div class="field-tile"><span class="field-label">🏆 The last level needs in all</span><span class="field-control"><NumberInput Class="tile-input wide" Integer="true" Min="1" Label="The last level needs in all" Value="_total" ValueChanged="value => _total = (long)(value ?? _total)" /> <span class="unit">XP</span></span></div>
+        <div class="field-tile">
+            <span class="field-label"><span>💪 How strong</span><span>@Looks.Number(_strength) %</span></span>
+            <span class="slider"><input type="range" min="0" max="100" aria-label="How strong the curve is" disabled="@(_shape == LevelCurveShape.Flat)" value="@_strength" style="--fill:@_strength%" @oninput="args => _strength = int.Parse((string)args.Value!, CultureInfo.InvariantCulture)" /></span>
+        </div>
+        <div class="field-tile">
+            <span class="field-label">🧹 Round to</span>
+            <span class="choices">
+                @foreach (long round in s_rounds)
+                {
+                    <button type="button" class="@(round == _round ? "on" : null)" @key="round" @onclick="() => _round = round">@Looks.Number(round)</button>
+                }
+            </span>
+        </div>
+    </div>
+    <div class="curve-compare">
+        @Chart("Total XP", [.. Current], [.. made.Select(total => (double)total)])
+        @Chart("XP for each level", Steps([.. Current.Select(total => (long)total)]), Steps(made))
+    </div>
+    <div class="note-line">
+        <button type="button" class="primary" @onclick="() => OnUse.InvokeAsync(made)">✅ Use this curve</button>
+        <span class="legend"><span class="swatch made"></span> New <span class="swatch now"></span> Now</span>
+        <span class="hint" title="Only the total experience of an account is saved, and its level follows from this list.">⚠️ Existing accounts change level with it</span>
+    </div>
+</div>
+
+@code {
+    private static readonly (LevelCurveShape Shape, string Name, string About)[] s_shapes =
+    [
+        (LevelCurveShape.Flat, "Flat", "Every level needs the same"),
+        (LevelCurveShape.Steady, "Steady climb", "Every level needs a bit more than the one before"),
+        (LevelCurveShape.Steep, "Steep end", "Easy at first, the last levels are the hard ones"),
+        (LevelCurveShape.Exponential, "Exponential", "Every level needs a share more than the one before"),
+        (LevelCurveShape.Wave, "S-curve", "Easy at first, a jump in the middle, then even"),
+        (LevelCurveShape.LevelsOff, "Levels off", "Gets harder quickly, then stays even"),
+    ];
+
+    private static readonly long[] s_rounds = [1, 100, 1000, 5000];
+
+    private LevelCurveShape _shape = LevelCurveShape.Steady;
+    private int _levels = 1;
+    private long _first = 1;
+    private long _total = 1;
+    private int _strength = 50;
+    private long _round = 1000;
+
+    /// <summary>The totals the file has now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<double> Current { get; set; } = [];
+
+    /// <summary>Called with the new totals.</summary>
+    [Parameter]
+    public EventCallback<long[]> OnUse { get; set; }
+
+    private long[] Made => LevelCurve.Totals(_shape, _levels, _first, _total, _strength / 100d, _round);
+
+    protected override void OnInitialized()
+    {
+        if (Current.Count == 0)
+        {
+            return;
+        }
+
+        _levels = Math.Min(Current.Count, LevelCurve.MostLevels);
+        _first = Math.Max(1, (long)Current[0]);
+        _total = Math.Max(1, (long)Current[^1]);
+    }
+
+    private static double[] Steps(long[] totals) => [.. totals.Select((total, index) => (double)(total - (index > 0 ? totals[index - 1] : 0)))];
+
+    // Both lists on the same scale, so a longer or higher one looks it.
+    private static RenderFragment Chart(string title, double[] now, double[] made)
+    {
+        int length = Math.Max(now.Length, made.Length);
+        double most = Math.Max(1, now.Concat(made).Max());
+        return
+            @<figure>
+                <figcaption><span>@title</span><strong>up to @Looks.Number(made.Max())</strong></figcaption>
+                <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="@title">
+                    <polyline class="now" points="@Line(now, length, 600, 150, most)" />
+                    <polyline class="made" points="@Line(made, length, 600, 150, most)" />
+                </svg>
+            </figure>;
+    }
+
+    private static string Line(double[] values, int length, double width, double height, double? most = null)
+    {
+        double top = Math.Max(1e-9, most ?? values.Max());
+        return string.Join(' ', values.Select((value, index) => $"{Looks.Css(index * width / Math.Max(1, length - 1))},{Looks.Css(height - 3 - (value / top * (height - 6)))}"));
+    }
+}

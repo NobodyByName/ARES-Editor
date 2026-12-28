@@ -1,0 +1,34 @@
+@* A button that opens a gallery of the items a container can hold and of whole kinds of item. *@
+<ThingPicker Things="Things" Label="@Label" OnPick="PickAsync" />
+
+@code {
+    /// <summary>The editor session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>What the button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add an item";
+
+    /// <summary>The items offered.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<ContainerItem> Items { get; set; } = [];
+
+    /// <summary>Whether single items come before whole kinds.</summary>
+    [Parameter]
+    public bool ItemsFirst { get; set; }
+
+    /// <summary>Called with the drop tag or the item picked; the other one is null.</summary>
+    [Parameter]
+    public EventCallback<(string? DropTag, string? Item)> OnPick { get; set; }
+
+    private IEnumerable<GameThing> Things => ItemsFirst ? Single.Concat(Whole) : Whole.Concat(Single);
+
+    private IEnumerable<GameThing> Whole => ProfileTarget.DropTags(Session.Workspace!.GameData.Roll).Select(tag => new GameThing(0, tag, $"{Looks.TagIcon(tag)} Any {Words.OfTag(tag)}", ThingKind.Target));
+
+    private IEnumerable<GameThing> Single => Items.Select(item => Session.Workspace!.Names.Of(item.TechnicalName)).OrderBy(thing => thing.Name, StringComparer.Ordinal);
+
+    private Task PickAsync(GameThing thing) => OnPick.InvokeAsync(thing.Kind == ThingKind.Target ? (thing.TechnicalName, null) : (null, thing.TechnicalName));
+}

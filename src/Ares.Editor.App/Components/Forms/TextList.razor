@@ -1,0 +1,88 @@
+@* A list of names as chips, with a box that adds one. *@
+<div class="bag">
+    @for (int index = 0; index < List.Count; index++)
+    {
+        int position = index;
+        string text = List[index]?.ToString() ?? string.Empty;
+        <span class="tile" title="@text">
+            <span class="tile-icon">@IconOf(text)</span>
+            <span class="tile-name">@Short(text)</span>
+            <button type="button" class="tile-remove" title="Remove" aria-label="@($"Remove {text}")" @onclick="() => Scope.Edit(() => List.RemoveAt(position))">✕</button>
+        </span>
+    }
+    <span class="add-entry">
+        <input class="text-input" @bind="_text" @bind:event="oninput" list="@ListId" placeholder="@Placeholder" spellcheck="false" aria-label="@Placeholder" @onfocus="Suggest" @onkeydown="OnKeyDown" />
+        <datalist id="@ListId">
+            @foreach (string text in _suggestions)
+            {
+                <option value="@text"></option>
+            }
+        </datalist>
+        <button type="button" disabled="@(_text.Trim().Length == 0)" @onclick="Add">＋</button>
+    </span>
+</div>
+
+@code {
+    private string _text = string.Empty;
+    private IReadOnlyList<string> _suggestions = [];
+
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The list's member name; the file's other lists of that name give the suggestions.</summary>
+    [Parameter]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>What to suggest, in place of the file's own texts.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Known { get; set; }
+
+    /// <summary>What the box says when empty.</summary>
+    [Parameter]
+    public string Placeholder { get; set; } = "Add…";
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private string ListId { get; } = $"list-{Guid.NewGuid():N}";
+
+    private static string IconOf(string text) => text.Contains("LootTable", StringComparison.Ordinal) ? "🎲" : text.StartsWith('/') ? "📦" : text.Contains('.', StringComparison.Ordinal) ? Looks.TagIcon(text) : "🏷️";
+
+    // Only the end of a class path or a tag tells one from another.
+    private string Short(string text)
+    {
+        if (!text.StartsWith('/'))
+        {
+            return text.Contains('.', StringComparison.Ordinal) ? Words.OfTag(text)
+                : text.StartsWith("StaticValueLootTable_", StringComparison.Ordinal) ? Words.Of(text["StaticValueLootTable_".Length..]) : Scope.Names.Of(text).Name;
+        }
+
+        string last = text[(text.LastIndexOf('/') + 1)..];
+        return Words.Of(last.Split('.')[0].Replace("BP_SocketContainer_", string.Empty, StringComparison.Ordinal));
+    }
+
+    private void Suggest() => _suggestions = Known ?? Scope.TextsOf(Name);
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            Add();
+        }
+    }
+
+    private void Add()
+    {
+        string text = _text.Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        _text = string.Empty;
+        Scope.Edit(() => List.Add(JsonValue.Create(text)));
+    }
+}

@@ -1,0 +1,32 @@
+@* One item, or a whole kind of item by its drop tag, as a tile. *@
+@if (Item is { } item)
+{
+    <ItemTile Thing="Session.Workspace!.Names.Of(item)" Class="@Class">@ChildContent</ItemTile>
+}
+else if (DropTag is { } tag)
+{
+    <span class="tile kind @Class" title="@($"Any item of this kind\n{tag}")"><span class="tile-icon">@Looks.TagIcon(tag)</span><span class="tile-name">@Words.OfTag(tag)</span>@ChildContent</span>
+}
+
+@code {
+    /// <summary>The editor session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>The item's technical name, or null for a kind.</summary>
+    [Parameter]
+    public string? Item { get; set; }
+
+    /// <summary>The drop tag, or null for one item.</summary>
+    [Parameter]
+    public string? DropTag { get; set; }
+
+    /// <summary>Extra CSS classes.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>What follows the name.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

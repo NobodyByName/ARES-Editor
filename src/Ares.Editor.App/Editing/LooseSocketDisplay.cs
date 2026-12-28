@@ -1,5 +1,4 @@
 using Ares.Editor.Core.GameData;
-using Ares.Editor.Core.Matching;
 
 namespace Ares.Editor.App.Editing;
 
@@ -90,16 +89,5 @@ public static class LooseSocketDisplay
         return options == LooseItemOptions.None
             ? "none"
             : string.Join(", ", s_optionNames.Where(entry => options.HasFlag(entry.Option)).Select(entry => entry.Name));
-    }
-
-    /// <summary>The hover line of a socket.</summary>
-    /// <param name="socket">The socket.</param>
-    /// <param name="match">What the documents decide for it.</param>
-    /// <returns>The text: id, tag and chance.</returns>
-    public static string Describe(LooseItemSocket socket, LooseItemMatch match)
-    {
-        ArgumentNullException.ThrowIfNull(socket);
-        ArgumentNullException.ThrowIfNull(match);
-        return $"{socket.Id} · {socket.Tag} · loose item chance {Display.Percent(match.Chance)}";
     }
 }

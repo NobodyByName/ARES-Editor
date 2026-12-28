@@ -1,0 +1,75 @@
+@inherits TabBase
+@* Every ARC as a card; one opens to its senses, movement and attacks. *@
+@{
+    ArcKind? open = _arc is null ? null : ArcCatalog.Find(_arc);
+}
+@if (open is null)
+{
+    <div class="bestiary">
+        @foreach (ArcKind arc in ArcCatalog.All.Where(arc => FileOf(arc) is not null))
+        {
+            <button type="button" class="arc-card" @key="arc.Key" @onclick="() => Show(arc.Key)">
+                <ArcFigure Arc="arc" />
+                <strong>@arc.Name @if (FileOf(arc)!.IsDirty)
+                {
+                    <span class="dirty">●</span>
+                }</strong>
+                <span class="threat" title="How dangerous it is, roughly">@string.Concat(Enumerable.Repeat("💀", arc.Threat))</span>
+                <span class="hint">@arc.Summary</span>
+            </button>
+        }
+    </div>
+}
+else
+{
+    <Scoped Session="Session" FileName="@($"arcs/{open.Key}.json")" Context="scope" @key="open.Key">
+        @{
+            JsonObject root = (JsonObject)scope.File.Root;
+            string part = root.ContainsKey(_part) ? _part : root.First().Key;
+        }
+        <header class="arc-head">
+            <button type="button" class="quiet" @onclick="() => Show(null)">← All ARCs</button>
+            <ArcFigure Arc="open" />
+            <div>
+                <h2>@open.Name</h2>
+                <span class="hint">@open.Summary</span>
+                <div class="row">
+                    @if (open.EnemyType is not null && JsonEdit.Group(File("arc-loot.json")?.Root, "arcs")?.ContainsKey(open.EnemyType) == true)
+                    {
+                        <button type="button" class="chip link" @onclick="@(() => Navigator.Open("arc-loot", open.EnemyType))">🦾 Its loot</button>
+                    }
+                    @if (JsonEdit.Group(JsonEdit.Group(File("experience.json")?.Root, "arcs"), open.Key) is { } reward)
+                    {
+                        <button type="button" class="chip link" @onclick="@(() => Navigator.Open("experience"))">⭐ @Looks.Number(JsonEdit.Number(reward, "kill") ?? 0) XP</button>
+                    }
+                </div>
+            </div>
+            @if (JsonEdit.Group(root, "awareness") is { } senses)
+            {
+                <SenseRadar Awareness="senses" />
+            }
+        </header>
+        <div class="tabs" role="tablist">
+            @foreach (string name in root.Select(member => member.Key))
+            {
+                GroupSpec group = FieldDescriber.DescribeGroup(scope.File.Name, [name]);
+                <button type="button" role="tab" class="@(name == part ? "on" : null)" @onclick="() => _part = name">@group.Icon @group.Title</button>
+            }
+        </div>
+        @if (root[part] is JsonObject values)
+        {
+            <div @key="part"><JsonForm Node="values" Path="@([part])" /></div>
+        }
+    </Scoped>
+}
+
+@code {
+    private string? _arc;
+    private string _part = "awareness";
+
+    protected override void OnInitialized() => _arc = Navigator.Target;
+
+    private ContentFile? FileOf(ArcKind arc) => File($"arcs/{arc.Key}.json");
+
+    private void Show(string? arc) => (_arc, _part) = (arc, "awareness");
+}

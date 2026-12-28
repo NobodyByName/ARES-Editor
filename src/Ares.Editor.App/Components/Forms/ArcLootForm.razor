@@ -1,0 +1,26 @@
+@* What one ARC drops: what is always there, and how many extra stacks are drawn from what. *@
+@if (JsonEdit.List(Node, "guaranteed") is { } always)
+{
+    <div class="loot-part"><h3>✅ Always</h3><LootEntries List="always" Weighted="false" /></div>
+}
+@if (JsonEdit.Group(Node, "extraStacks") is { } stacks)
+{
+    <div class="loot-part">
+        <h3>🎲 Plus <RangeInput Node="stacks" /> of these</h3>
+        @if (JsonEdit.List(Node, "extra") is { } extra)
+        {
+            <LootEntries List="extra" />
+        }
+    </div>
+}
+@if (JsonEdit.Group(Node, "otherParts") is { } parts)
+{
+    <GroupCard Title="Its broken-off parts" Icon="🧩" Wide="true" Folded="true"><ArcLootForm Node="parts" /></GroupCard>
+}
+
+@code {
+    /// <summary>The loot.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+}

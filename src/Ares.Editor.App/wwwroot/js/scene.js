@@ -238,7 +238,7 @@ export function createScene(canvas, dotNetRef, labelLayer) {
         count: 0, pos: new Float32Array(0), baseColors: new Float32Array(0),
         highlight: null,              // Uint8Array mask, or null = no highlighting
         selected: -1, hovered: -1, looseHovered: -1,
-        dataRadius: 500, framed: false,
+        dataRadius: 500, framedMap: null,
         width: 1, height: 1,
         frameId: 0, anim: null, disposed: false,
         down: null, hoverTimer: 0, lastMove: null,
@@ -343,12 +343,14 @@ export function dispose(handle) {
 
 /**
  * Replaces all containers. Resets highlight and selection (old indices are
- * meaningless for new data). Frames the camera the first time data arrives.
+ * meaningless for new data). Frames the camera when the map is another one:
+ * each map lies somewhere else in the world.
  * @param {number} handle
  * @param {number[]} positions flat [x0,y0,z0, x1,...] in Unreal units (cm, Z-up).
  * @param {number[]} colors flat [r0,g0,b0, ...] sRGB 0..1, one triple per container.
+ * @param {string} map the map's name.
  */
-export function setContainers(handle, positions, colors) {
+export function setContainers(handle, positions, colors, map) {
     const s = getState(handle);
     if (!s) return;
     const n = Math.floor((positions?.length ?? 0) / 3);
@@ -395,11 +397,15 @@ export function setContainers(handle, positions, colors) {
         s.scene.add(mesh, xrayMesh);
         applyColors(s);
 
-        const sphere = box.getBoundingSphere(new THREE.Sphere());
-        s.dataRadius = Math.max(sphere.radius, 20);
-        s.dataCenter = sphere.center;      // F with no selection frames this
+        s.dataRadius = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 20);
+        s.dataView = crowd(s.pos, n);      // F with no selection frames this
         rebuildGrid(s, box);
-        if (!s.framed) { frameBounds(s, sphere.center, s.dataRadius); s.framed = true; }
+        if (s.framedMap !== map) {
+            s.controls.cancel();
+            s.anim = null;
+            frameBounds(s, s.dataView.center, s.dataView.radius);
+            s.framedMap = map;
+        }
     }
     s.requestRender();
 }
@@ -567,8 +573,8 @@ export function focusLoose(handle, index) {
 
 /** Animated frame of all containers, keeping the current viewing direction (F with no selection). */
 function frameAll(s) {
-    if (s.count === 0 || !s.dataCenter) return;
-    flyToSphere(s, s.dataCenter, s.dataRadius);
+    if (s.count === 0 || !s.dataView) return;
+    flyToSphere(s, s.dataView.center, s.dataView.radius);
 }
 
 /** Animated frame of a sphere (three.js space), keeping the current viewing direction. */
@@ -852,6 +858,17 @@ function rebuildGrid(s, box) {
     s.grids.push(minor, major);
     minor.visible = major.visible = !s.mapGeometry;   // the map's landscape replaces the grid
     s.scene.add(minor, major);
+}
+
+/** The sphere most containers are in: around their mean, without the few far out that would push the map aside. */
+function crowd(pos, n) {
+    const center = new THREE.Vector3();
+    for (let i = 0; i < n; i++) center.add(tmpVec.fromArray(pos, i * 3));
+    center.divideScalar(n);
+    const distances = new Float32Array(n);
+    for (let i = 0; i < n; i++) distances[i] = tmpVec.fromArray(pos, i * 3).distanceTo(center);
+    distances.sort();
+    return { center, radius: Math.max(distances[Math.floor((n - 1) * 0.95)], 20) };
 }
 
 function frameBounds(s, center, radius) {

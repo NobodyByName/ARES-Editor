@@ -1,0 +1,22 @@
+@* Shows more of a long list. *@
+@if (Total > Limit)
+{
+    <button type="button" class="more" @onclick="() => LimitChanged.InvokeAsync(Limit + (Page * 2))">Show more (@(Total - Limit) left)</button>
+}
+
+@code {
+    /// <summary>How many a long list shows at first.</summary>
+    public const int Page = 40;
+
+    /// <summary>How many there are.</summary>
+    [Parameter]
+    public int Total { get; set; }
+
+    /// <summary>How many are shown.</summary>
+    [Parameter]
+    public int Limit { get; set; } = Page;
+
+    /// <summary>Called with the new limit.</summary>
+    [Parameter]
+    public EventCallback<int> LimitChanged { get; set; }
+}

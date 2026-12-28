@@ -1,0 +1,64 @@
+@* The two ends of a {min, max} pair. *@
+<span class="range">
+    <NumberInput Class="tile-input" Label="Least" Value="Shown(JsonEdit.Number(Node, MinKey))" ValueChanged="value => SetAsync(MinKey, value)" />
+    <span class="range-dash">–</span>
+    <NumberInput Class="tile-input" Label="Most" Value="Shown(JsonEdit.Number(Node, MaxKey))" ValueChanged="value => SetAsync(MaxKey, value)" />
+    @if (Unit is not null)
+    {
+        <span class="unit">@Unit</span>
+    }
+</span>
+
+@code {
+    /// <summary>The pair.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>The lower end's member.</summary>
+    [Parameter]
+    public string MinKey { get; set; } = "min";
+
+    /// <summary>The upper end's member.</summary>
+    [Parameter]
+    public string MaxKey { get; set; } = "max";
+
+    /// <summary>The unit shown.</summary>
+    [Parameter]
+    public string? Unit { get; set; }
+
+    /// <summary>What the file's number is multiplied by to be shown.</summary>
+    [Parameter]
+    public decimal Scale { get; set; } = 1;
+
+    /// <summary>Called after a change; the file is marked as edited when there is no handler.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private double? Shown(double? value) => Units.Shown(value, Scale);
+
+    // Moving one end past the other takes the other along: the server refuses a pair the wrong way round.
+    private async Task SetAsync(string end, double? shown)
+    {
+        double value = Units.Stored(shown ?? 0, Scale);
+        JsonEdit.Set(Node, end, value);
+        string other = end == MinKey ? MaxKey : MinKey;
+        if (JsonEdit.Number(Node, other) is { } bound && (end == MinKey ? bound < value : bound > value))
+        {
+            JsonEdit.Set(Node, other, value);
+        }
+
+        if (Changed.HasDelegate)
+        {
+            await Changed.InvokeAsync();
+        }
+        else
+        {
+            Scope.Edited();
+        }
+    }
+}

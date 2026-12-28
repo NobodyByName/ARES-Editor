@@ -1,128 +1,79 @@
-@* The selected rule of loot-rules.json: what it covers and what it sets. *@
-
+@* The selected rule: what it covers and what it changes there. *@
 @if (Session.SelectedRule is { } rule)
 {
-    int covered = Session.HighlightsRule ? Session.HighlightedIndices().Length : -1;
-    int coveredLoose = Session.HighlightsRule ? Session.HighlightedLooseIndices().Length : -1;
-    <section @key="rule" class="inspector-section">
-        <header class="section-header">
-            <h2>Rule #@(Rules.IndexOf(rule) + 1)</h2>
-            <button class="quiet" aria-label="Close the rule" @onclick="() => Session.SelectRule(null)">✕</button>
+    <section @key="rule" class="inspector">
+        <header class="thing-head">
+            <span class="page-icon">📜</span>
+            <div class="grow">
+                <input class="title-input" value="@rule.Name" placeholder="@Display.RuleName(rule, Rules)" aria-label="Name" title="Click to rename" @onchange="args => Rename(rule, args.Value as string)" />
+                <span class="hint">@Coverage(rule)</span>
+            </div>
+            @if (!Session.HighlightsRule)
+            {
+                <button type="button" class="quiet" title="Light them up on the map" @onclick="() => Session.SelectRule(rule)">💡</button>
+            }
+            <button type="button" class="quiet" aria-label="Close the rule" @onclick="() => Session.SelectRule(null)">✕</button>
         </header>
-
-        <div class="field">
-            <label for="rule-name">Name</label>
-            <input id="rule-name" value="@rule.Name" placeholder="@($"#{Rules.IndexOf(rule) + 1}")" @onchange="args => Edit(() => rule.Name = (args.Value as string)?.Trim())" />
-        </div>
-
         @if (rule.SpawnChance is null && !rule.GroupFill.IsSet && rule.Loot is null && rule.RevealDelaySeconds is null)
         {
-            <p class="warning">This rule sets nothing yet; the server refuses such a rule.</p>
+            <p class="warning">⚠️ It changes nothing yet, and the server refuses such a rule. Turn on something below.</p>
         }
 
-        <h3>Covers</h3>
-        <p class="hint">
+        <GroupCard Title="Where" Icon="📍">
             @if (rule.Tags.Count == 0 && rule.Containers.Count == 0)
             {
-                <span>No tags or containers: every container and loose item socket.</span>
+                <p class="hint">🌍 Everywhere. Pick kinds or single containers to narrow it down.</p>
             }
-            else
-            {
-                <span>Containers and loose item sockets with one of these tags (or below), and the listed ones.</span>
-            }
-            @if (covered >= 0)
-            {
-                <span> @Display.Count(covered, "container") and @Display.Count(coveredLoose, "loose item socket") on this map.</span>
-            }
-            else
-            {
-                <button class="link-button" @onclick="() => Session.SelectRule(rule)">Highlight them</button>
-            }
-        </p>
-
-        <span class="field-label">Tags</span>
-        <div class="chips">
-            @foreach (string tag in rule.Tags)
-            {
-                bool known = Tree.Find(tag) is not null || Session.Workspace!.GameData.HasLooseItemTag(tag);
-                <span class="chip @(known ? null : "unknown")" title="@(known ? tag : "No container type or loose item socket has this tag or one below it")">
-                    @tag
-                    <button class="chip-remove" aria-label="@($"Remove {tag}")" @onclick="() => RemoveTag(rule, tag)">✕</button>
-                </span>
-            }
-        </div>
-        <div class="add-line">
-            <input list="all-tags" @bind="_newTag" placeholder="Socket.LootContainer.…" spellcheck="false" aria-label="Tag to add" />
-            <datalist id="all-tags">
-                @foreach (string tag in AllTags())
+            <div class="bag">
+                @foreach (string tag in rule.Tags)
                 {
-                    <option value="@tag"></option>
+                    bool known = Tree.Find(tag) is not null || Session.Workspace!.GameData.HasLooseItemTag(tag);
+                    <span class="tile kind @(known ? null : "unknown")" title="@(known ? tag : $"Nothing in the game has {tag}")" @key="tag">
+                        <span class="tile-icon">@Looks.TagIcon(tag)</span><span class="tile-name">@Words.OfTag(tag)</span>
+                        <button type="button" class="tile-remove" aria-label="@($"Remove {tag}")" @onclick="() => RemoveTag(rule, tag)">✕</button>
+                    </span>
                 }
-            </datalist>
-            <button disabled="@string.IsNullOrWhiteSpace(_newTag)" @onclick="() => AddTag(rule, _newTag)">Add</button>
-        </div>
-        @if (Session.SelectedTag is { } selectedTag && !rule.Tags.Contains(selectedTag, StringComparer.OrdinalIgnoreCase))
-        {
-            <button class="quiet add-row" @onclick="() => AddTag(rule, selectedTag)">+ Add selected tag @selectedTag</button>
-        }
+                @foreach (string id in rule.Containers)
+                {
+                    bool onMap = Session.Map?.Find(id) is not null || Session.Map?.FindLooseItemSocket(id) is not null;
+                    <span class="tile @(onMap ? null : "unknown")" title="@(onMap ? $"{id}\nClick to fly there" : $"{id}\nNot on this map")" @key="id">
+                        <button type="button" class="tile-button" disabled="@(!onMap)" @onclick="() => Session.FocusContainer(id)"><span class="tile-icon">📍</span><span class="tile-name">@PlaceName(id)</span></button>
+                        <button type="button" class="tile-remove" aria-label="@($"Remove {id}")" @onclick="() => RemoveContainer(rule, id)">✕</button>
+                    </span>
+                }
+                <ThingPicker Things="Kinds()" Label="Kind of container" OnPick="thing => AddTag(rule, thing.TechnicalName!)" />
+                @if (Session.SelectedId is { } selected && !rule.Containers.Contains(selected, StringComparer.Ordinal))
+                {
+                    <button type="button" class="add-tile" @onclick="() => AddContainer(rule, selected)">＋ The one selected on the map</button>
+                }
+            </div>
+        </GroupCard>
 
-        <span class="field-label">Containers</span>
-        <div class="chips">
-            @foreach (string id in rule.Containers)
+        <GroupCard Title="How often it spawns" Icon="🎲" Help="In place of the usual chance. Boosts and limits don't count then">
+            <div class="row-line"><span>Its own chance</span><Toggle Value="rule.SpawnChance is not null" Label="Its own chance" ValueChanged="on => Edit(() => rule.SpawnChance = on ? 0.5 : null)" /></div>
+            @if (rule.SpawnChance is { } chance)
             {
-                bool onMap = Session.Map?.Find(id) is not null;
-                bool loose = !onMap && Session.Map?.FindLooseItemSocket(id) is not null;
-                <span class="chip @(onMap || loose ? null : "unknown")"
-                      title="@(onMap ? $"{id} (click to focus)" : loose ? $"{id} (loose item socket, click to focus)" : $"{id} is not on this map")">
-                    <button class="chip-text" disabled="@(!onMap && !loose)" @onclick="() => Session.FocusContainer(id)">@ShortId(id)</button>
-                    <button class="chip-remove" aria-label="@($"Remove {id}")" @onclick="() => RemoveContainer(rule, id)">✕</button>
-                </span>
+                double percent = Math.Round(chance * 100, 2);
+                <div class="slider">
+                    <input type="range" min="0" max="100" step="1" value="@Looks.Css(percent)" style="--fill:@Looks.Css(percent)%" aria-label="Spawn chance in percent" @onchange="args => SetSpawnPercent(rule, args.Value as string)" />
+                    <NumberInput Class="tile-input" Value="percent" Min="0" Max="100" Label="Spawn chance in percent" ValueChanged="value => Edit(() => rule.SpawnChance = (value ?? 0) / 100)" />
+                    <span class="unit">%</span>
+                </div>
             }
-        </div>
-        @if (Session.SelectedId is { } selected)
-        {
-            string kind = Session.SelectedContainer is null ? "loose item socket" : "container";
-            @if (rule.Containers.Contains(selected, StringComparer.Ordinal))
-            {
-                <p class="hint">The selected @kind is listed.</p>
-            }
-            else
-            {
-                <button class="quiet add-row" @onclick="() => AddContainer(rule, selected)">+ Add selected @kind</button>
-            }
-        }
-        else
-        {
-            <p class="hint">Select a container or loose item socket in the view to add it.</p>
-        }
-
-        <h3>Sets</h3>
-        <label>Spawn chance</label>
-        <div class="group-fill-row spawn-chance @(rule.SpawnChance is null ? "unset" : null)">
-            <input type="range" min="0" max="100" step="1" value="@Display.Number(SpawnPercent(rule.SpawnChance) ?? 0)"
-                   aria-label="Spawn chance in percent" title="Replaces the game's decision; ✕ keeps it"
-                   @onchange="args => SetSpawnPercent(rule, args.Value as string)" />
-            <NumberInput Value="SpawnPercent(rule.SpawnChance)" Optional="true" Min="0" Max="100" Placeholder="keep" Label="Spawn chance in percent" Class="group-fill-percent"
-                         Title="Percent, replaces the game's decision; empty keeps it" ValueChanged="value => Edit(() => rule.SpawnChance = value / 100)" />
-            <span class="group-fill-unit">%</span>
-            <button class="quiet remove" aria-label="Keep the game's spawn chance" title="Clear; keeps the game's decision"
-                    disabled="@(rule.SpawnChance is null)" @onclick="() => Edit(() => rule.SpawnChance = null)">✕</button>
-        </div>
-        <div class="setting-row">
-            <label>Reveal delay (s)</label>
-            <NumberInput Value="rule.RevealDelaySeconds" Optional="true" Min="0" Placeholder="class's own" Label="Reveal delay in seconds" Class="reveal-delay"
-                         Title="Seconds after a first search's hold; empty keeps the class's own" ValueChanged="value => Edit(() => rule.RevealDelaySeconds = value)" />
-        </div>
+        </GroupCard>
 
         <GroupFillEditor Session="Session" Rule="rule" />
-
         <RuleLootEditor Session="Session" Rule="rule" />
+
+        <GroupCard Title="Searching it" Icon="⏱️">
+            <div class="row-line"><span>Items take</span>
+                <span><NumberInput Class="tile-input" Value="rule.RevealDelaySeconds" Optional="true" Min="0" Placeholder="usual" Label="Seconds until the items show" Title="Empty: as usual" ValueChanged="value => Edit(() => rule.RevealDelaySeconds = value)" /> <span class="unit">s to show</span></span>
+            </div>
+        </GroupCard>
     </section>
 }
 
 @code {
-    private string? _newTag;
-
     /// <summary>The editor session.</summary>
     [Parameter]
     [EditorRequired]
@@ -132,20 +83,33 @@
 
     private LootTagTree Tree => Session.Workspace!.GameData.TagTree;
 
-    // A socket id is cell/actor/component/socket; the actor and socket tell containers apart.
-    private static string ShortId(string id)
+    private string Coverage(LootRule rule)
     {
-        string[] parts = id.Split('/');
-        return parts.Length >= 4 ? $"{parts[1]}/{parts[^1]}" : id.TrimStart('/');
+        if (Session.Map is not { } map)
+        {
+            return string.Empty;
+        }
+
+        int containers = LootMatching.IndicesCoveredBy(map, rule).Length;
+        int loose = LootMatching.LooseIndicesCoveredBy(map, rule).Length;
+        return containers + loose == 0 ? "Nothing on this map"
+            : string.Join(" and ", new[] { containers == 0 ? null : $"📦 {Looks.Number(containers)}", loose == 0 ? null : $"💎 {Looks.Number(loose)}" }.OfType<string>()) + " on this map";
+    }
+
+    // A socket id is cell/actor/component/socket: the place's kind when it is on this map, else its last part.
+    private string PlaceName(string id)
+    {
+        string? tag = Session.Map?.Find(id) is { Tags.Count: > 0 } container ? container.Tags[0] : Session.Map?.FindLooseItemSocket(id)?.Tag;
+        return tag is not null ? Looks.KindName(tag) : Words.Of(id[(id.LastIndexOf('/') + 1)..]);
     }
 
     // The container tags in tree order, then the loose item tags of every map and the tags above them that the tree lacks.
-    private IEnumerable<string> AllTags()
+    private IEnumerable<GameThing> Kinds()
     {
         Stack<LootTagNode> pending = new(Tree.Roots.Reverse());
         while (pending.TryPop(out LootTagNode? node))
         {
-            yield return node.Tag;
+            yield return Kind(node.Tag);
             foreach (LootTagNode child in node.Children.Reverse())
             {
                 pending.Push(child);
@@ -163,11 +127,11 @@
 
         foreach (string tag in loose)
         {
-            yield return tag;
+            yield return Kind(tag);
         }
     }
 
-    private static double? SpawnPercent(double? chance) => chance is { } set ? Math.Round(set * 100, 2) : null;
+    private static GameThing Kind(string tag) => new(0, tag, $"{Looks.TagIcon(tag)} {Words.OfTag(tag)}", ThingKind.Target);
 
     private void SetSpawnPercent(LootRule rule, string? text)
     {
@@ -183,15 +147,22 @@
         Session.Edited();
     }
 
-    private void AddTag(LootRule rule, string? tag)
+    // Names tell the rules apart, so two never share one.
+    private void Rename(LootRule rule, string? text)
     {
-        string trimmed = tag?.Trim() ?? string.Empty;
-        if (trimmed.Length > 0 && !rule.Tags.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+        string name = text?.Trim() ?? string.Empty;
+        if (name.Length > 0 && Rules.All(other => other.Name != name))
         {
-            Edit(() => rule.Tags = [.. rule.Tags, trimmed]);
+            Edit(() => rule.Name = name);
         }
+    }
 
-        _newTag = null;
+    private void AddTag(LootRule rule, string tag)
+    {
+        if (!rule.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase))
+        {
+            Edit(() => rule.Tags = [.. rule.Tags, tag]);
+        }
     }
 
     private void RemoveTag(LootRule rule, string tag) => Edit(() => rule.Tags = [.. rule.Tags.Where(other => !string.Equals(other, tag, StringComparison.Ordinal))]);

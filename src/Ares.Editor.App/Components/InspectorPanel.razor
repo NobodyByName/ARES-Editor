@@ -1,0 +1,68 @@
+@* What is selected: a container or item place, a kind of container, a rule. With more than one, tabs switch between them
+   and the last one picked is in front. *@
+@{
+    (InspectorSubject Subject, string Icon, string Name)[] open = [.. Open()];
+}
+@if (open.Length == 0)
+{
+    <MapSummary Session="Session" />
+}
+else
+{
+    InspectorSubject front = open.Any(entry => entry.Subject == Session.Subject) ? Session.Subject : open[0].Subject;
+    @if (open.Length > 1)
+    {
+        <div class="tabs" role="tablist">
+            @foreach ((InspectorSubject subject, string icon, string name) in open)
+            {
+                <button type="button" role="tab" @key="subject" aria-selected="@(subject == front ? "true" : "false")" class="@(subject == front ? "on" : null)" title="@name" @onclick="() => Session.ShowSubject(subject)">@icon <span class="tab-name">@name</span></button>
+            }
+        </div>
+    }
+    @switch (front)
+    {
+        case InspectorSubject.Place:
+            <ContainerInspector Session="Session" />
+            <LooseSocketInspector Session="Session" />
+            break;
+        case InspectorSubject.Kind:
+            <ProfilePanel Session="Session" />
+            break;
+        default:
+            <RuleInspector Session="Session" />
+            break;
+    }
+}
+
+@code {
+    /// <summary>The editor session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    private IEnumerable<(InspectorSubject Subject, string Icon, string Name)> Open()
+    {
+        if (Session.SelectedContainer is not null)
+        {
+            yield return (InspectorSubject.Place, "📦", "This container");
+        }
+        else if (Session.SelectedLooseSocket is not null)
+        {
+            yield return (InspectorSubject.Place, "💎", "This spot");
+        }
+
+        if (Session.SelectedClass is { } containerClass)
+        {
+            yield return (InspectorSubject.Kind, "🧱", ProfileTarget.ClassName(containerClass));
+        }
+        else if (Session.SelectedTag is { } tag)
+        {
+            yield return (InspectorSubject.Kind, Looks.TagIcon(tag), Looks.KindName(tag));
+        }
+
+        if (Session.SelectedRule is { } rule)
+        {
+            yield return (InspectorSubject.Rule, "📜", Display.RuleName(rule, Session.Workspace!.Rules.Rules));
+        }
+    }
+}

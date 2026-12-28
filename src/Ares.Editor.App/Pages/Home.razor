@@ -1,9 +1,9 @@
 @page "/"
-@implements IAsyncDisposable
+@implements IDisposable
 @inject EditorSession Session
-@inject IJSRuntime Js
+@inject StudioNavigator Navigator
 
-<div class="editor" @ref="_editor">
+<div class="studio @(Session.Workspace is not null && Navigator.Current.Key == StudioTabs.LootMap ? "slim" : null)">
     @if (Session.Error is not null)
     {
         <div class="notice error editor-message" role="alert">
@@ -12,87 +12,104 @@
         </div>
     }
 
-    @if (Session.Workspace is null)
+    @if (Session.Workspace is not { } workspace)
     {
-        <div class="empty editor-empty">
+        <div class="empty studio-empty">
+            <span class="big-icon">@(Session.IsOpening ? "⏳" : "📂")</span>
             <strong>@(Session.IsOpening ? "Opening the server…" : "No server open")</strong>
             <span>Choose an ARES-Server folder with “Open server…”, or give the content and game data folders under “Folders…”.</span>
         </div>
     }
     else
     {
-        <aside class="side left" aria-label="Tags, rules and spawn settings">
-            <TagTreePanel Session="Session" />
-            <RulesPanel Session="Session" />
-            <SpawnSettingsPanel Session="Session" />
-        </aside>
-        <div class="splitter" data-side="left" role="separator" aria-orientation="vertical" aria-label="Resize the left panel"
-             title="Drag to resize, double-click for the default width"></div>
-        <section class="view" aria-label="Map view">
-            <SceneView Session="Session" />
-        </section>
-        <div class="splitter" data-side="right" role="separator" aria-orientation="vertical" aria-label="Resize the inspector"
-             title="Drag to resize, double-click for the default width"></div>
-        <aside class="side right" aria-label="Inspector">
-            <ContainerInspector Session="Session" />
-            <LooseSocketInspector Session="Session" />
-            <ProfilePanel Session="Session" />
-            <RuleInspector Session="Session" />
-        </aside>
+        StudioTab tab = Navigator.Current;
+        ContentFile[] files = [.. workspace.Library.Files.Where(file => tab.Edits(file.Name))];
+        <nav class="rail" aria-label="Tabs">
+            @foreach (IGrouping<string, StudioTab> group in StudioTabs.All.GroupBy(entry => entry.Group))
+            {
+                @if (group.Key.Length > 0)
+                {
+                    <span class="rail-group">@group.Key</span>
+                }
+                @foreach (StudioTab entry in group)
+                {
+                    <button type="button" class="rail-tab @(entry == tab ? "on" : null)" title="@entry.Summary" aria-current="@(entry == tab ? "page" : null)" @key="entry.Key" @onclick="() => Navigator.Open(entry.Key)">
+                        <span class="rail-icon">@entry.Icon</span><span>@entry.Title</span>
+                        @if (workspace.Library.Dirty.Any(file => entry.Edits(file.Name)))
+                        {
+                            <span class="dirty" title="Edits not saved yet">●</span>
+                        }
+                        else if (workspace.Library.Changed.Any(file => entry.Edits(file.Name)))
+                        {
+                            <span class="mine" title="You changed something here">✎</span>
+                        }
+                    </button>
+                }
+            }
+        </nav>
+        @if (tab.Key == StudioTabs.LootMap)
+        {
+            <LootMapTab Session="Session" Tab="tab" />
+        }
+        else
+        {
+            <section class="page" @key="tab.Key">
+                <header class="page-head">
+                    <span class="page-icon">@tab.Icon</span>
+                    <div><h1>@tab.Title</h1><span class="hint">@tab.Summary</span></div>
+                    <span class="bar-gap"></span>
+                    @foreach (ContentFile file in files.Where(file => file.IsDirty || file.IsChanged))
+                    {
+                        <span class="edited-file" title="@(file.IsChanged ? $"Differs from the shipped file. Your changes: {file.ChangesPath}" : "As shipped again, once saved")">
+                            @if (file.IsDirty)
+                            {
+                                <span class="dirty" title="Not saved yet">●</span>
+                            }
+                            else
+                            {
+                                <span class="mine">✎</span>
+                            }
+                            @file.Name
+                            @if (file.IsDirty)
+                            {
+                                <button type="button" class="quiet" title="Drop the unsaved edits of this file" @onclick="() => Session.Revert(file)">↩ Undo all</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="quiet" title="Drop all your changes to this file and use the shipped one" @onclick="() => Session.RestoreShipped(file)">📦 Shipped version</button>
+                            }
+                        </span>
+                    }
+                </header>
+                <div class="page-body">
+                    <ErrorBoundary @key="@($"{tab.Key} {Navigator.Target}")">
+                        <ChildContent><DynamicComponent Type="tab.View" Parameters="@(new Dictionary<string, object> { ["Session"] = Session, ["Tab"] = tab })" /></ChildContent>
+                        <ErrorContent Context="error"><div class="notice error">This file does not have the shape this tab expects: @error.Message</div></ErrorContent>
+                    </ErrorBoundary>
+                </div>
+            </section>
+        }
     }
 </div>
 
 @code {
-    private ElementReference _editor;
-    private IJSObjectReference? _splitters;
-    private DotNetObjectReference<Home>? _self;
-
-    /// <summary>Remembers the side panel widths after a splitter drag or reset; null is a panel's default width.</summary>
-    /// <param name="leftWidth">The left panel's width in pixels, or null.</param>
-    /// <param name="rightWidth">The right panel's width in pixels, or null.</param>
-    /// <returns>A task that completes once the widths are saved.</returns>
-    [JSInvokable]
-    public Task OnPanelWidthsChanged(int? leftWidth, int? rightWidth) =>
-        InvokeAsync(() => Session.RememberPanelWidths(leftWidth, rightWidth));
-
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
         Session.Changed -= OnChanged;
-        if (_splitters is not null)
-        {
-            try
-            {
-                await _splitters.InvokeVoidAsync("disposeSplitters");
-                await _splitters.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // The window is closing.
-            }
-        }
-
-        _self?.Dispose();
+        Navigator.Changed -= OnNavigated;
     }
 
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnChanged;
+        Navigator.Changed += OnNavigated;
         if (Session.Workspace is null)
         {
             await Session.OpenRememberedAsync();
         }
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            EditorSettings settings = Session.RememberedSettings();
-            _self = DotNetObjectReference.Create(this);
-            _splitters = await Js.InvokeAsync<IJSObjectReference>("import", "./js/splitters.js");
-            await _splitters.InvokeVoidAsync("initSplitters", _editor, _self, settings.LeftPanelWidth, settings.RightPanelWidth);
-        }
-    }
+    private void OnNavigated() => _ = InvokeAsync(StateHasChanged);
 
     private void OnChanged(EditorChanges changes)
     {

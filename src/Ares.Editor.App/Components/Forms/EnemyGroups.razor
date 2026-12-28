@@ -1,0 +1,34 @@
+@* The groups of ARCs an enemy table draws from, with their odds. *@
+<div class="enemy-groups">
+    @foreach (EnemyGroup group in Groups)
+    {
+        <div class="enemy-group">
+            @if (Groups.Count > 1)
+            {
+                <span class="share-text">@Looks.Number(Math.Round(group.Weight / Math.Max(1e-9, Groups.Sum(other => other.Weight)) * 100)) %</span>
+            }
+            @foreach (EnemyKind kind in group.Kinds)
+            {
+                <span class="enemy-kind" title="@kind.EnemyType">
+                    @if (ArcCatalog.OfEnemyType(kind.EnemyType) is { } arc)
+                    {
+                        <ArcFigure Arc="arc" />
+                        <span>@arc.Name</span>
+                    }
+                    else
+                    {
+                        <span>@Words.Of(kind.EnemyType.Replace("DA_EnemyType_", string.Empty, StringComparison.Ordinal))</span>
+                    }
+                    <strong>×@(kind.Min == kind.Max ? $"{kind.Min}" : $"{kind.Min}–{kind.Max}")</strong>
+                </span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The groups.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<EnemyGroup> Groups { get; set; } = [];
+}

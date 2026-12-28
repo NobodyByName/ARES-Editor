@@ -1,0 +1,208 @@
+@* A goal of a quest, or a group of goals with what is in it. *@
+@{
+    long id = JsonEdit.Id(Goal, "gameAssetId");
+    string kind = JsonEdit.Text(Goal, "kind") ?? "ATOMIC";
+    JsonObject? action = JsonEdit.Group(Goal, "action");
+}
+@if (kind == "ATOMIC")
+{
+    <div class="goal @(JsonEdit.Flag(Goal, "optional") ? "optional" : null)">
+        <span class="goal-icon" title="@JsonEdit.Text(action, "type")">@Look(JsonEdit.Text(action, "type")).Icon</span>
+        <div class="goal-main">
+            <input class="goal-text" value="@JsonEdit.Text(JsonEdit.Group(Texts, $"{id}"), "title")" placeholder="@Look(JsonEdit.Text(action, "type")).Name" aria-label="Goal" title="{0} becomes the amount"
+                   @onchange="args => OnText.InvokeAsync((id, args.Value as string ?? string.Empty))" />
+            @if (action is not null)
+            {
+                <div class="goal-line">
+                    <select aria-label="What to do" value="@JsonEdit.Text(action, "type")" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(action, "type", args.Value as string ?? string.Empty)))">
+                        @foreach (string type in Scope.TextsOf("type"))
+                        {
+                            <option value="@type">@Look(type).Icon @Look(type).Name</option>
+                        }
+                    </select>
+                    <span class="times">×</span>
+                    <NumberInput Class="tile-input" Integer="true" Min="1" Label="Amount" Value="@JsonEdit.Number(action, "amount")" ValueChanged="@(value => Scope.Edit(() => JsonEdit.Set(action, "amount", value ?? 1)))" />
+                    @foreach (JsonObject parameter in JsonEdit.Objects(action, "parameters"))
+                    {
+                        string name = JsonEdit.Text(parameter, "name") ?? string.Empty;
+                        string value = JsonEdit.Text(parameter, Value) ?? string.Empty;
+                        @if (value is "true" or "false")
+                        {
+                            @if (_open)
+                            {
+                                <span class="inline-field">@Parameter(name) <Toggle Value="@(value == "true")" Label="@name" ValueChanged="@(on => Scope.Edit(() => JsonEdit.Set(parameter, Value, on ? "true" : "false")))" /></span>
+                            }
+                        }
+                        else if (long.TryParse(value, out long target))
+                        {
+                            <ThingPicker Things="@(name == "Item" ? Scope.Names.Book.Items : Scope.Names.Book.Targets)" Class="tile-button" Title="@Parameter(name)"
+                                         OnPick="thing => Scope.Edit(() => JsonEdit.Set(parameter, Value, thing.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))"><ItemTile Thing="Scope.Names.Of(target)" /></ThingPicker>
+                        }
+                        else
+                        {
+                            <label class="inline-field">@Parameter(name) <JsonField Node="parameter" Name="value" Spec="@(new FieldSpec(name, FieldKind.Text))" /></label>
+                        }
+                    }
+                </div>
+                @if (_open || JsonEdit.List(action, "mapIds") is { Count: > 0 })
+                {
+                    <div class="goal-line"><span class="hint">🗺️ @(JsonEdit.List(action, "mapIds") is { Count: > 0 } ? "Only on" : "On any map")</span>
+                        <IdBag Owner="action" Name="mapIds" Things="Scope.Names.Book.Maps.Select(map => Scope.Names.Of(map.Id))" Label="Map" /></div>
+                }
+            }
+            @if (_open)
+            {
+                <div class="goal-line">
+                    @foreach ((string member, string title) in s_flags)
+                    {
+                        <span class="inline-field">@title <Toggle Value="JsonEdit.Flag(Goal, member)" Label="@title" ValueChanged="on => SetFlag(member, on)" /></span>
+                    }
+                </div>
+                <Internals Node="Goal" Path="@(["questObjectiveNodes"])" Skip="@(["action", "optional", "hidden", "notCounted"])" />
+            }
+        </div>
+        <span class="badges">
+            @foreach ((_, string title) in s_flags.Where(flag => JsonEdit.Flag(Goal, flag.Member)))
+            {
+                <span class="badge">@title</span>
+            }
+        </span>
+        <span class="list-tools">
+            <button type="button" class="quiet" title="More" @onclick="() => _open = !_open">⚙️</button>
+            <button type="button" class="quiet" title="Duplicate" @onclick="Copy">⧉</button>
+            <button type="button" class="quiet remove" title="Remove" @onclick="() => Remove(id)">🗑</button>
+        </span>
+    </div>
+}
+else
+{
+    <div class="goal-group">
+        <div class="goal-group-head">
+            <select aria-label="How its goals are done" value="@kind" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(Goal, "kind", args.Value as string ?? kind)))">
+                @foreach ((string value, string title) in s_kinds)
+                {
+                    <option value="@value">@title</option>
+                }
+            </select>
+            @if (kind == "N_OF")
+            {
+                <NumberInput Class="tile-input" Integer="true" Min="1" Label="How many" Value="@JsonEdit.Number(Goal, "requiredCount")" ValueChanged="@(value => Scope.Edit(() => JsonEdit.Set(Goal, "requiredCount", value ?? 1)))" />
+            }
+            <span class="inline-field">🎮 In one raid <Toggle Value="@(JsonEdit.Text(Goal, OneRound) is not null)" Label="In one raid" ValueChanged="SetOneRound" /></span>
+        </div>
+        @foreach (JsonObject child in OfferEdit.ChildrenOf(Goal).SelectMany(child => Goals[child]))
+        {
+            <GoalCard @key="child" Goal="child" Goals="Goals" Quest="Quest" Texts="Texts" OnText="OnText" OnRemoved="OnRemoved" />
+        }
+    </div>
+}
+
+@code {
+    private const string Value = "value";
+    private const string OneRound = "roundConstraint";
+
+    private static readonly (string Value, string Title)[] s_kinds =
+        [("SEQUENCE", "⬇️ One after the other"), ("ALL_OF", "✅ All of these"), ("ANY_OF", "🔀 Any of these"), ("ANY_OF_EXCLUSIVE", "☝️ The first one begun"), ("N_OF", "🔢 So many of these")];
+
+    private static readonly (string Member, string Title)[] s_flags = [("optional", "✨ Optional"), ("hidden", "🫥 Hidden at first"), ("notCounted", "⏭️ Not counted yet")];
+
+    private bool _open;
+
+    /// <summary>The goal.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Goal { get; set; } = null!;
+
+    /// <summary>Every goal of the quest by id.</summary>
+    [Parameter]
+    [EditorRequired]
+    public ILookup<long, JsonObject> Goals { get; set; } = null!;
+
+    /// <summary>The quest.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Quest { get; set; } = null!;
+
+    /// <summary>The quest's goal texts by id, or null.</summary>
+    [Parameter]
+    public JsonObject? Texts { get; set; }
+
+    /// <summary>Called with a goal's new text.</summary>
+    [Parameter]
+    public EventCallback<(long Goal, string Text)> OnText { get; set; }
+
+    /// <summary>Called after a goal was removed.</summary>
+    [Parameter]
+    public EventCallback OnRemoved { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private static (string Icon, string Name) Look(string? type) => type switch
+    {
+        "Interact" => ("🖐️", "Use or search"),
+        "VisitPOI" => ("📍", "Go to"),
+        "Deliver" => ("📦", "Hand in"),
+        "Obtain" => ("🎒", "Own"),
+        "KillEnemy" => ("💥", "Destroy"),
+        "Photo" => ("📷", "Photograph"),
+        "Ping" => ("📢", "Ping"),
+        "Damage" => ("🔫", "Damage"),
+        "DestroyConstructablePart" => ("🧩", "Break a part"),
+        "HealInstance" => ("🩹", "Heal"),
+        _ => ("🎯", Words.Of(type ?? "Goal")),
+    };
+
+    private static string Parameter(string name) => name switch
+    {
+        "SquadMatesCount" => "👥 Squad counts",
+        "MustBeFirstInteraction" => "🥇 Must be the first",
+        "AllowRepeatInteractions" => "🔁 Same one again",
+        "ExtractionRequired" => "🚀 Must extract",
+        "SquadMatePhotosCount" => "👥 Squad photos count",
+        "POIVolume" => "📍 Place",
+        _ => Words.Of(name),
+    };
+
+    private void SetFlag(string member, bool on) => Scope.Edit(() =>
+    {
+        if (on)
+        {
+            JsonEdit.Set(Goal, member, true);
+        }
+        else
+        {
+            Goal.Remove(member);
+        }
+    });
+
+    private void SetOneRound(bool on) => Scope.Edit(() =>
+    {
+        if (on)
+        {
+            JsonEdit.Set(Goal, OneRound, "IN_ONE_ROUND");
+        }
+        else
+        {
+            Goal.Remove(OneRound);
+        }
+    });
+
+    private Task Remove(long id)
+    {
+        Scope.Edit(() => OfferEdit.RemoveGoal(Quest, id));
+        return OnRemoved.InvokeAsync();
+    }
+
+    private async Task Copy()
+    {
+        long original = JsonEdit.Id(Goal, "gameAssetId");
+        long? copy = null;
+        Scope.Edit(() => copy = OfferEdit.CopyGoal(Scope.Session.Workspace!.Library, Quest, original));
+        if (copy is { } made && JsonEdit.Text(JsonEdit.Group(Texts, $"{original}"), "title") is { } text)
+        {
+            await OnText.InvokeAsync((made, text));
+        }
+    }
+}

@@ -1,0 +1,52 @@
+@inherits TabBase
+@* What each trader sells: a row of traders, then the chosen one's offers as trades. *@
+<Scoped Session="Session" FileName="@FileName" Context="scope">
+    @{
+        JsonArray list = (JsonArray)scope.File.Root;
+        ILookup<long, JsonObject> byOwner = list.OfType<JsonObject>().ToLookup(offer => JsonEdit.Id(offer, Owner));
+        Trader trader = ContentNames.Traders.FirstOrDefault(candidate => candidate.Id == _trader) ?? ContentNames.Traders[0];
+        IReadOnlyList<GameThing> unlocks = [.. list.OfType<JsonObject>().SelectMany(offer => JsonEdit.Objects(offer, "requiredItems")).Select(item => JsonEdit.Id(item, "itemGameAssetId")).Distinct().Select(Names.Of)];
+    }
+    <div class="people" role="tablist">
+        @foreach (Trader person in ContentNames.Traders.Where(person => byOwner[person.Id].Any()))
+        {
+            <button type="button" role="tab" class="person @(person == trader ? "on" : null)" style="--tint:@person.Color" @onclick="() => _trader = person.Id">
+                <span class="person-face">@person.Icon</span>
+                <span class="person-name">@person.Name</span>
+                <span class="hint">@person.Trade</span>
+                <span class="count">@byOwner[person.Id].Count()</span>
+            </button>
+        }
+    </div>
+    <SearchBar @bind-Query="_query" Placeholder="Search offers…">
+        <ThingPicker Things="Names.Book.Items" Class="primary" Label="New offer" OnPick="thing => Add(scope, list, trader.Id, thing)" />
+    </SearchBar>
+    <div class="trades" style="--tint:@trader.Color">
+        @foreach (JsonObject offer in byOwner[trader.Id].Where(Matches).OrderBy(offer => JsonEdit.Number(offer, "orderIndex")))
+        {
+            <OfferCard @key="offer" Offer="offer" List="list" Unlocks="unlocks" />
+        }
+    </div>
+</Scoped>
+
+@code {
+    private const string FileName = "trader-offers.json";
+    private const string Owner = "ownerGameAssetId";
+
+    private long _trader = ContentNames.Traders[0].Id;
+    private string _query = string.Empty;
+
+    private bool Matches(JsonObject offer) => OfferSearch.Matches(Names, offer, _query);
+
+    private void Add(FormScope scope, JsonArray list, long owner, GameThing thing)
+    {
+        JsonObject? last = list.OfType<JsonObject>().LastOrDefault(offer => JsonEdit.Id(offer, Owner) == owner);
+        if (last is null)
+        {
+            return;
+        }
+
+        JsonObject offer = OfferSearch.Selling(last, OfferEdit.NewId(Session.Workspace!.Library), thing);
+        scope.Edit(() => list.Add(offer));
+    }
+}

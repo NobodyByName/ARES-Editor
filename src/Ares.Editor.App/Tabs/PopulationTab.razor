@@ -1,0 +1,71 @@
+@inherits TabBase
+@* How many ARCs a raid holds, how the raid's phases go, and how each kind of spawner behaves. *@
+<Scoped Session="Session" FileName="arc-population.json" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject profiles = JsonEdit.Group(root, "profiles") ?? [];
+        JsonObject[] known = [.. profiles.Select(member => member.Value).OfType<JsonObject>()];
+    }
+    <JsonForm Node="root" Skip="@(["profiles"])" />
+    <h3>📍 Spawner types</h3>
+    <div class="profile-grid">
+        @foreach (string name in profiles.Select(member => member.Key))
+        {
+            JsonObject? profile = profiles[name] as JsonObject;
+            <button type="button" class="profile @(name == _open ? "on" : null) @(profile is null ? "off" : null)" @key="name" title="@name" @onclick="() => _open = name == _open ? null : name">
+                <span class="big-icon">@SpawnerLooks.IconOf(name)</span>
+                <strong>@SpawnerLooks.NameOf(name)</strong>
+                @if (profile is null)
+                {
+                    <span class="badge">🚫 Never spawns</span>
+                }
+                else
+                {
+                    <span class="hint">📏 from @Metres(profile, "minDistanceToPlayer") to @Metres(profile, "spawnDistance")</span>
+                    <span class="badges">
+                        <span class="badge" title="How the group first appears">@(JsonEdit.Text(profile, "firstSpawn") == "airStrike" ? "☄️ from the sky" : "📍 already there")</span>
+                        @foreach ((string member, string icon, string title) in s_returns)
+                        {
+                            @if (JsonEdit.Group(profile, member) is { } back)
+                            {
+                                <span class="badge" title="@title">@icon @Looks.Time(JsonEdit.Number(back, "seconds") ?? 0)</span>
+                            }
+                        }
+                        @if (JsonEdit.Number(profile, "restockSeconds") is { } restock)
+                        {
+                            <span class="badge" title="Lost ARCs are replaced after">🔄 @Looks.Time(restock)</span>
+                        }
+                    </span>
+                }
+            </button>
+            @if (name == _open)
+            {
+                <div class="profile-form" @key="@($"{name}-form")">
+                    @if (profile is not null)
+                    {
+                        <JsonForm Node="profile" Path="@(["profiles", name])" Others="[.. known.Where(other => other != profile)]" />
+                        <div class="row">
+                            @foreach ((string member, string icon, string title) in s_returns.Where(entry => profile[entry.Member] is not null && JsonEdit.Text(profile, "firstSpawn") != entry.Member))
+                            {
+                                <button type="button" class="quiet remove" @onclick="() => scope.Edit(() => profile[member] = null)">@icon Turn off “@title.ToLowerInvariant()”</button>
+                            }
+                            <button type="button" class="quiet remove" @onclick="() => scope.Edit(() => profiles[name] = null)">🚫 Never spawn these</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" @onclick="() => scope.Edit(() => profiles[name] = known[0].DeepClone())">📍 Let these spawn</button>
+                    }
+                </div>
+            }
+        }
+    </div>
+</Scoped>
+
+@code {
+    private static readonly (string Member, string Icon, string Title)[] s_returns = [("airStrike", "☄️", "Group comes back"), ("sneak", "🥷", "Single ARCs come back")];
+
+    private string? _open;
+
+    private static string Metres(JsonObject profile, string name) => $"{Looks.Number(Math.Round((JsonEdit.Number(profile, name) ?? 0) / 100))} m";
+}

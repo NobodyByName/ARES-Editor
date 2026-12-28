@@ -1,0 +1,77 @@
+@inherits TabBase
+@* What each item can become, what that costs and needs, and the quality levels of the results. *@
+<div class="tabs" role="tablist">
+    <button type="button" role="tab" class="@(_levels ? null : "on")" @onclick="() => _levels = false">⬆️ Upgrade paths</button>
+    <button type="button" role="tab" class="@(_levels ? "on" : null)" @onclick="() => _levels = true">🏅 Quality levels</button>
+</div>
+<SearchBar Query="@_query" QueryChanged="Search" Placeholder="Search items…" />
+@if (_levels)
+{
+    <Scoped Session="Session" FileName="item-quality-levels.json" Context="scope">
+        @{
+            JsonObject levels = (JsonObject)scope.File.Root;
+        }
+        <div class="level-grid">
+            @foreach (string name in levels.Select(member => member.Key).Where(name => _query.Length == 0 || Names.Of(name).Name.Contains(_query, StringComparison.OrdinalIgnoreCase)).ToArray())
+            {
+                int level = (int)(JsonEdit.Number(levels, name) ?? 0);
+                <div class="level-row" @key="name">
+                    <ItemTile Thing="Names.Of(name)" />
+                    <span class="pips" role="radiogroup" aria-label="Quality level">
+                        @for (int pip = 1; pip <= 7; pip++)
+                        {
+                            int value = pip;
+                            <button type="button" class="@(pip <= level ? "on" : null)" title="Level @pip" aria-label="Level @pip" @onclick="() => scope.Edit(() => JsonEdit.Set(levels, name, value))"></button>
+                        }
+                        <strong>@level</strong>
+                        <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => scope.Edit(() => levels.Remove(name))">✕</button>
+                    </span>
+                </div>
+            }
+        </div>
+        <EntryAdder Node="levels" Keys="EntryKeys.Items" />
+    </Scoped>
+}
+else
+{
+    <Scoped Session="Session" FileName="item-upgrades.json" Context="scope">
+        @{
+            JsonArray list = (JsonArray)scope.File.Root;
+            JsonObject[] found = [.. list.OfType<JsonObject>().Where(entry => OfferSearch.Matches(Names, entry, _query))];
+        }
+        <div class="upgrade-list">
+            @foreach (JsonObject entry in found.Take(_limit))
+            {
+                <article class="upgrade" @key="entry">
+                    <ItemTile Thing="@Names.Of(JsonEdit.Id(entry, "gameAssetId"))" Class="big" />
+                    <div class="upgrade-paths">
+                        @foreach (JsonObject path in JsonEdit.Objects(entry, "upgrades"))
+                        {
+                            <div class="upgrade-path" @key="path">
+                                <ItemBag Owner="path" Name="cost" Label="Cost" Required="true" />
+                                <span class="trade-arrow">➜</span>
+                                <ThingPicker Things="Names.Book.Items" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(path, Next, thing.Id))"><ItemTile Thing="Names.Of(JsonEdit.Id(path, Next))" Class="big" /></ThingPicker>
+                                <span class="upgrade-needs" title="The station level this needs">🔒 <ItemBag Owner="path" Name="requirements" NoAmount="true" Template="@(() => new JsonObject { ["gameAssetId"] = 0, ["amount"] = 1 })" Things="Requirements" Label="Needs" Most="1" /></span>
+                                <ListTools List="@(JsonEdit.List(entry, "upgrades")!)" Entry="path" />
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+        <MoreButton Total="found.Length" @bind-Limit="_limit" />
+    </Scoped>
+}
+
+@code {
+    private const string Next = "nextItemGameAssetId";
+
+    private bool _levels;
+    private string _query = string.Empty;
+    private int _limit = MoreButton.Page;
+
+    private IEnumerable<GameThing> Requirements =>
+        Entries("item-upgrades.json").SelectMany(entry => JsonEdit.Objects(entry, "upgrades")).SelectMany(path => JsonEdit.Objects(path, "requirements")).Select(item => JsonEdit.Id(item, "gameAssetId")).Distinct().Select(Names.Of);
+
+    private void Search(string query) => (_query, _limit) = (query, MoreButton.Page);
+}

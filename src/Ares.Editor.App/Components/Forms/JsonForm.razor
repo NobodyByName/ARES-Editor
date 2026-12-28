@@ -1,0 +1,159 @@
+@* Every value of an object of a content file: single values as tiles, groups as cards, lists as tables or cards. *@
+@{
+    KeyValuePair<string, JsonNode?>[] members = [.. Node.Where(member => Shows(member.Key))];
+    KeyValuePair<string, JsonNode?>[] tiles = [.. members.Where(IsTile)];
+    KeyValuePair<string, JsonNode?>[] blocks = [.. members.Where(member => !IsTile(member))];
+}
+@if (tiles.Length > 0 || Keys != EntryKeys.Fixed || Missing.Any())
+{
+    <div class="tiles">
+        @foreach ((string name, JsonNode? value) in tiles)
+        {
+            FieldSpec spec = Describe(name, value);
+            <div class="field-tile @(spec.Kind == FieldKind.Percent && FormShapes.Of(value) == FormShape.Single ? "wide" : null) @(value is null ? "unset" : null)" title="@spec.Help" @key="name">
+                <span class="field-label">
+                    <span>@FormShapes.Label(Scope.Names, name, spec.Label)</span>
+                    @if (Keys != EntryKeys.Fixed || CanDrop(name))
+                    {
+                        <button type="button" class="tile-remove" title="Remove" aria-label="@($"Remove {spec.Label}")" @onclick="() => Scope.Edit(() => Node.Remove(name))">✕</button>
+                    }
+                </span>
+                @switch (FormShapes.Of(value))
+                {
+                    case FormShape.Range:
+                        <RangeInput Node="(JsonObject)value!" Unit="@spec.Unit" Scale="spec.Scale" />
+                        break;
+                    case FormShape.Numbers:
+                        <NumberList List="(JsonArray)value!" Spec="spec" Name="@name" />
+                        break;
+                    case FormShape.Nothing:
+                        <span class="nothing">
+                            <span class="hint">Not set</span>
+                            @if (FormShapes.Starter(name, Others) is not null)
+                            {
+                                <button type="button" class="quiet" @onclick="() => Scope.Edit(() => Node[name] = FormShapes.Starter(name, Others))">Set</button>
+                            }
+                        </span>
+                        break;
+                    default:
+                        <span class="field-control">
+                            <JsonField Node="Node" Name="@name" Spec="spec" />
+                            @if (Clearable(name))
+                            {
+                                <button type="button" class="quiet" title="Back to not set" @onclick="() => Scope.Edit(() => Node[name] = null)">↺</button>
+                            }
+                        </span>
+                        break;
+                }
+            </div>
+        }
+        @if (Keys != EntryKeys.Fixed)
+        {
+            <EntryAdder Node="Node" Keys="Keys" />
+        }
+        @foreach (string missing in Missing)
+        {
+            <button type="button" class="add-tile" @onclick="() => Scope.Edit(() => Node[missing] = FormShapes.Starter(missing, Others))">＋ @FieldDescriber.Label(missing)</button>
+        }
+    </div>
+}
+@if (blocks.Length > 0)
+{
+    <div class="blocks">
+        @foreach ((string name, JsonNode? value) in blocks)
+        {
+            string[] path = [.. Path, name];
+            GroupSpec group = FieldDescriber.DescribeGroup(Scope.File.Name, path);
+            <GroupCard @key="name" Title="@FormShapes.Label(Scope.Names, name, group.Title)" Icon="@group.Icon" Help="@group.Help" Folded="group.Advanced" Wide="IsWide(value)">
+                @switch (FormShapes.Of(value))
+                {
+                    case FormShape.Entries:
+                        <EntryList List="(JsonArray)value!" Path="path" />
+                        break;
+                    case FormShape.Rows:
+                        <div class="rows">
+                            @foreach (JsonArray row in ((JsonArray)value!).OfType<JsonArray>())
+                            {
+                                <NumberList List="row" Spec="Describe(name, JsonEdit.New(0))" Name="@name" />
+                            }
+                        </div>
+                        break;
+                    case FormShape.Numbers:
+                        <NumberList List="(JsonArray)value!" Spec="Describe(name, JsonEdit.New(0))" Name="@name" />
+                        break;
+                    case FormShape.Texts:
+                        <TextList List="(JsonArray)value!" Name="@name" />
+                        break;
+                    default:
+                        <JsonForm Node="(JsonObject)value!" Path="path" Others="OthersOf(name)" />
+                        break;
+                }
+            </GroupCard>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The object.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>The member names that lead to it in its file, without list positions.</summary>
+    [Parameter]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>Members shown elsewhere.</summary>
+    [Parameter]
+    public string[]? Skip { get; set; }
+
+    /// <summary>The only members to show; all by default.</summary>
+    [Parameter]
+    public string[]? Only { get; set; }
+
+    /// <summary>Objects like this one (the other entries of its list or group), which tell what it could also have.</summary>
+    [Parameter]
+    public IReadOnlyList<JsonObject> Others { get; set; } = [];
+
+    /// <summary>Whether to offer members only <see cref="Others"/> have, and to let those of this one be removed.</summary>
+    [Parameter]
+    public bool Optional { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private EntryKeys Keys => FormShapes.KeysOf(Scope.File.Name, Path);
+
+    private IEnumerable<string> Missing => !Optional ? [] : Others.SelectMany(other => other.Select(member => member.Key)).Distinct(StringComparer.Ordinal)
+        .Where(name => !Node.ContainsKey(name) && Shows(name) && FormShapes.Starter(name, Others) is not null);
+
+    private bool Shows(string name) => Skip?.Contains(name, StringComparer.Ordinal) != true && Only?.Contains(name, StringComparer.Ordinal) != false;
+
+    private static bool IsTile(KeyValuePair<string, JsonNode?> member) => FormShapes.Of(member.Value) switch
+    {
+        FormShape.Single or FormShape.Range or FormShape.Nothing => true,
+        FormShape.Numbers => ((JsonArray)member.Value!).Count <= 4,
+        _ => false,
+    };
+
+    private static bool IsWide(JsonNode? value) => value switch
+    {
+        JsonArray list => list.Count > 0 && FormShapes.Of(list) is FormShape.Entries or FormShape.Numbers,
+        JsonObject group => group.Count > 8 || group.Any(member => FormShapes.Of(member.Value) is FormShape.Group or FormShape.Entries),
+        _ => false,
+    };
+
+    // A value others leave out can be left out here too.
+    private bool CanDrop(string name) => Optional && Others.Any(other => !other.ContainsKey(name));
+
+    // A value of a file that writes null for "the game's own" can go back to it.
+    private bool Clearable(string name) => Node[name]?.GetValueKind() == JsonValueKind.Number && Scope.File.Name is "extraction-capsules.json" or "downed-flare.json" && name.EndsWith("Seconds", StringComparison.Ordinal)
+        || name == "cullDistance" && Scope.File.Name == "downed-flare.json";
+
+    private FieldSpec Describe(string name, JsonNode? value) => FieldDescriber.Describe(Scope.File.Name, [.. Path, name], value is JsonArray or JsonObject or null ? JsonEdit.New(0) : value);
+
+    // Groups like one of this object's: the same one in the objects like it, and its neighbours when their shape is the same.
+    private IReadOnlyList<JsonObject> OthersOf(string name) =>
+        [.. Others.Select(other => other[name]).Concat(Node.Where(member => member.Key != name).Select(member => member.Value)).OfType<JsonObject>()];
+}

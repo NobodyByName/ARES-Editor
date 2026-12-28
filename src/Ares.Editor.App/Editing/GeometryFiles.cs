@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Ares.Editor.Core.Geometry;
@@ -10,14 +11,16 @@ namespace Ares.Editor.App.Editing;
 /// The window's static files (wwwroot) plus the published map geometry's chunks as virtual files
 /// <c>geometry/&lt;generation&gt;/&lt;chunk&gt;.bin</c>, which the page reads with <c>fetch()</c> as binary over the same
 /// <c>app://</c> origin, without JSON or text interop. Each publication gets a new generation, so a page never gets a
-/// chunk of an older map.
+/// chunk of an older map. Pictures of maps are served the same way, as <c>pictures/&lt;number&gt;.png</c>.
 /// </summary>
 public sealed class GeometryFiles : IFileProvider
 {
     private const string Folder = "geometry/";
     private const string Extension = ".bin";
+    private const string PictureFolder = "pictures/";
 
     private readonly IFileProvider _inner;
+    private readonly ConcurrentDictionary<string, byte[]> _pictures = new(StringComparer.Ordinal);
     private Publication? _current;
     private int _generation;
 
@@ -38,11 +41,30 @@ public sealed class GeometryFiles : IFileProvider
         return string.Create(CultureInfo.InvariantCulture, $"{Folder}{generation}/");
     }
 
+    /// <summary>Serves a picture from now on.</summary>
+    /// <param name="png">The PNG file.</param>
+    /// <returns>Its page-relative address.</returns>
+    public string AddPicture(byte[] png)
+    {
+        string path = string.Create(CultureInfo.InvariantCulture, $"{PictureFolder}{Interlocked.Increment(ref _generation)}.png");
+        _pictures[path] = png;
+        return path;
+    }
+
+    /// <summary>Stops serving a picture.</summary>
+    /// <param name="path">Its address.</param>
+    public void RemovePicture(string path) => _pictures.TryRemove(path, out _);
+
     /// <inheritdoc />
     public IFileInfo GetFileInfo(string subpath)
     {
         ArgumentNullException.ThrowIfNull(subpath);
         string path = subpath.TrimStart('/');
+        if (_pictures.TryGetValue(path, out byte[]? picture))
+        {
+            return new ChunkFile(path[PictureFolder.Length..], picture);
+        }
+
         if (!path.StartsWith(Folder, StringComparison.Ordinal))
         {
             return _inner.GetFileInfo(subpath);

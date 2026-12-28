@@ -1,62 +1,38 @@
-@* A rule's contents: the items drawn by weight with their stack sizes, and how many stacks. *@
-
-<span class="field-label">Contents</span>
-@if (Rule.Loot is { } loot)
-{
-    <div class="setting-row">
-        <label>Stacks</label>
-        <span class="range">
-            <NumberInput Value="loot.Stacks?.Min" Optional="true" Integer="true" Min="0" Placeholder="usual" Label="Fewest stacks"
-                         ValueChanged="value => SetStacks(loot, value, loot.Stacks?.Max, minChanged: true)" />
-            <span>to</span>
-            <NumberInput Value="loot.Stacks?.Max" Optional="true" Integer="true" Min="0" Placeholder="usual" Label="Most stacks"
-                         ValueChanged="value => SetStacks(loot, loot.Stacks?.Min, value, minChanged: false)" />
-        </span>
-    </div>
-    @if (loot.Items.Count == 0)
+@* A rule's own contents: the items drawn by weight with their stack sizes, and how many stacks. *@
+<GroupCard Title="What's inside" Icon="🎁" Help="In place of the usual loot">
+    <div class="row-line"><span>Its own items</span><Toggle Value="Rule.Loot is not null" Label="Its own items" ValueChanged="Toggle" /></div>
+    @if (Rule.Loot is { } loot)
     {
-        <p class="warning">Add at least one item; the server refuses contents without items.</p>
+        double total = Math.Max(1e-9, loot.Items.Sum(item => item.Weight));
+        <div class="row-line"><span>Stacks</span>
+            <CountInput Min="loot.Stacks?.Min" Max="loot.Stacks?.Max" Optional="true" Placeholder="usual" Label="stacks" Changed="range => SetStacks(loot, range)" />
+        </div>
+        @if (loot.Items.Count == 0)
+        {
+            <p class="warning">⚠️ Add at least one item.</p>
+        }
+        <div class="loot-lines">
+            @foreach (LootItem item in loot.Items)
+            {
+                <div class="loot-line" @key="item">
+                    <div class="row-line">
+                        <ThingPicker Things="Things" Class="tile-swap" Title="Swap it for another" OnPick="thing => Edit(() => item.Item = thing.TechnicalName!)"><ItemTile Thing="Session.Workspace!.Names.Of(item.Item)" /></ThingPicker>
+                        <button type="button" class="tile-remove" aria-label="@($"Remove {item.Item}")" @onclick="() => Edit(() => loot.Items.Remove(item))">✕</button>
+                    </div>
+                    <div class="loot-numbers">
+                        <span class="times">×</span>
+                        <CountInput Min="item.Amount?.Min" Max="item.Amount?.Max" Optional="true" Floor="1" Placeholder="1" Label="in a stack" Changed="range => SetAmount(item, range)" />
+                        <span class="unit" title="Weight: twice the number, twice as often">⚖️</span>
+                        <NumberInput Class="tile-input small" Value="item.Weight" Min="0" Label="Weight" Title="Weight: twice the number, twice as often" ValueChanged="value => Edit(() => item.Weight = value ?? 1)" />
+                        <span class="bar" style="--share:@Looks.Css(item.Weight / total * 100)%"></span>
+                        <span class="share-text">@Display.Number(Math.Round(item.Weight / total * 100, 1)) %</span>
+                    </div>
+                </div>
+            }
+        </div>
+        <ThingPicker Things="Things" Label="Add item" OnPick="thing => Edit(() => loot.AddItem(thing.TechnicalName!))" />
     }
-    else
-    {
-        <table class="grid-table loot-items">
-            <thead><tr><th>Item</th><th>Weight</th><th>Amount</th><th></th></tr></thead>
-            <tbody>
-                @foreach (LootItem item in loot.Items)
-                {
-                    <tr @key="item">
-                        <td>
-                            <ItemPicker Items="Items" Value="@item.Item" Label="Item" ValueChanged="name => SetItem(item, name)" />
-                            @if (Items.FirstOrDefault(known => known.TechnicalName == item.Item)?.DisplayName is { } displayName)
-                            {
-                                <span class="item-display-name">@displayName</span>
-                            }
-                        </td>
-                        <td><NumberInput Value="item.Weight" Min="0" Label="Weight" ValueChanged="value => Edit(() => item.Weight = value ?? 1)" /></td>
-                        <td class="range">
-                            <NumberInput Value="item.Amount?.Min" Optional="true" Integer="true" Min="1" Placeholder="1" Label="Smallest stack"
-                                         ValueChanged="value => SetAmount(item, value, item.Amount?.Max, minChanged: true)" />
-                            <span>–</span>
-                            <NumberInput Value="item.Amount?.Max" Optional="true" Integer="true" Min="1" Placeholder="1" Label="Largest stack"
-                                         ValueChanged="value => SetAmount(item, item.Amount?.Min, value, minChanged: false)" />
-                        </td>
-                        <td><button class="quiet remove" aria-label="@($"Remove {item.Item}")" @onclick="() => Edit(() => loot.Items.Remove(item))">✕</button></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    }
-    <div class="add-line">
-        <ItemPicker Items="Items" ClearOnPick="true" Placeholder="Add an item: type part of its name…" Label="Item to add"
-                    ValueChanged="name => Edit(() => loot.AddItem(name))" />
-    </div>
-    <button class="quiet remove add-row" @onclick="() => Edit(Rule.RemoveLoot)">Remove contents (use the default roll)</button>
-}
-else
-{
-    <p class="hint">Covered containers get the default roll.</p>
-    <button class="quiet add-row" @onclick="() => Edit(() => Rule.SetLoot())">+ Give contents</button>
-}
+</GroupCard>
 
 @code {
     /// <summary>The editor session.</summary>
@@ -70,7 +46,7 @@ else
     public LootRule Rule { get; set; } = null!;
 
     // The items the server lets a rule put in a container.
-    private IReadOnlyList<ContainerItem> Items => Session.Workspace?.GameData.ContainerItems ?? [];
+    private IEnumerable<GameThing> Things => (Session.Workspace?.GameData.ContainerItems ?? []).Select(item => Session.Workspace!.Names.Of(item.TechnicalName)).OrderBy(thing => thing.Name, StringComparer.Ordinal);
 
     private void Edit(Action change)
     {
@@ -78,55 +54,39 @@ else
         Session.Edited();
     }
 
-    private void SetItem(LootItem item, string? text)
+    private void Toggle(bool on) => Edit(() =>
     {
-        string name = text?.Trim() ?? string.Empty;
-        if (name.Length > 0 && name != item.Item)
+        if (on)
         {
-            Edit(() => item.Item = name);
-        }
-    }
-
-    private void SetStacks(LootList loot, double? min, double? max, bool minChanged)
-    {
-        if (Range(min, max, minChanged) is { } range)
-        {
-            Edit(() => loot.SetStacks(range.Min, range.Max));
+            Rule.SetLoot();
         }
         else
         {
-            Edit(loot.RemoveStacks);
+            Rule.RemoveLoot();
         }
-    }
+    });
 
-    private void SetAmount(LootItem item, double? min, double? max, bool minChanged)
+    private void SetStacks(LootList loot, (int Min, int Max)? range) => Edit(() =>
     {
-        if (Range(min, max, minChanged) is { } range)
+        if (range is { } set)
         {
-            Edit(() => item.SetAmount(range.Min, range.Max));
+            loot.SetStacks(set.Min, set.Max);
         }
         else
         {
-            Edit(item.RemoveAmount);
+            loot.RemoveStacks();
         }
-    }
+    });
 
-    // The range from the two inputs: none when both are empty, one end alone gives both, and the end just changed
-    // pushes the other one when they cross.
-    internal static (int Min, int Max)? Range(double? min, double? max, bool minChanged)
+    private void SetAmount(LootItem item, (int Min, int Max)? range) => Edit(() =>
     {
-        if (min is null && max is null)
+        if (range is { } set)
         {
-            return null;
+            item.SetAmount(set.Min, set.Max);
         }
-
-        int low = (int)(min ?? max!.Value);
-        int high = (int)(max ?? min!.Value);
-        if (low <= high)
+        else
         {
-            return (low, high);
+            item.RemoveAmount();
         }
-
-        return minChanged ? (low, low) : (high, high);
-    }
+    });
 }
