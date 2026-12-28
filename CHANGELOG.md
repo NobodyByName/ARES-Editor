@@ -5,6 +5,8 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 
 ## Unreleased
 
+## 2026122801
+
 The first packaged release of ARES-Editor. Until now you had to build it yourself.
 
 ### Added
