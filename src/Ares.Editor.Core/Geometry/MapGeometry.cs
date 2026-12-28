@@ -22,10 +22,10 @@ public enum GeometryKind
 /// <remarks>
 /// Objects are the placements that block the Visibility channel, which sight traces use, so blockers nobody sees
 /// (invisible walls, water planes that only stop bullets, trigger-only parts) are left out. Doors are drawn closed, with
-/// their barricade if they can have one, bridges that move lie flat, and ice walls are whole. Each drawn body shows its simple
-/// collision, or its complex meshes when it has no simple shapes (<see cref="BodyMesh"/>); the landscape is drawn at half
-/// resolution (<see cref="LandscapeMesh"/>). A cell is shown when it belongs to the base map or any of its data layers is
-/// switched on, as ARES-Raid's collision world decides.
+/// their barricade if they can have one, bridges that move lie flat, lifts are down, and ice walls are whole. Each drawn body
+/// shows its simple collision, or its complex meshes when it has no simple shapes (<see cref="BodyMesh"/>); the landscape is
+/// drawn at half resolution (<see cref="LandscapeMesh"/>). A cell is shown when it belongs to the base map or any of its data
+/// layers is switched on, as ARES-Raid's collision world decides.
 /// </remarks>
 public sealed class MapGeometry
 {

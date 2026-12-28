@@ -51,13 +51,20 @@ public sealed class MapGeometryTests
     }
 
     [Fact]
+    public void A_lift_is_drawn_down_and_not_up_as_well()
+    {
+        Assert.Empty(Read(SyntheticCollision.Bytes(secondPartKind: 7)).MovedParts);
+        Assert.Equal([4], Read(SyntheticCollision.Bytes(secondPartKind: 8)).MovedParts);
+    }
+
+    [Fact]
     public void The_reader_refuses_other_versions_and_broken_files()
     {
         EditorDataException version = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(version: 3)));
         Assert.Contains("version 3", version.Message, StringComparison.Ordinal);
 
-        EditorDataException kind = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(secondPartKind: 7)));
-        Assert.Contains("unknown kind 7", kind.Message, StringComparison.Ordinal);
+        EditorDataException kind = Assert.Throws<EditorDataException>(() => Read(SyntheticCollision.Bytes(secondPartKind: 9)));
+        Assert.Contains("unknown kind 9", kind.Message, StringComparison.Ordinal);
 
         byte[] bytes = SyntheticCollision.Bytes();
         Assert.Throws<EditorDataException>(() => Read(bytes[..^5]));
