@@ -1,83 +1,190 @@
+<div align="center">
+
+<img src="docs/ares-logo.svg" alt="ARES logo" width="96">
+
 # ARES-Editor
 
-Desktop tool for ARES server operators. It shows an ARES server's loot containers and loose item sockets as
-points on the map and edits the server's loot rules.
+**Change everything your ARES server's content sets, from loot and ARCs to traders and quests, without touching a JSON file.**
 
-- **Reads** (never writes) the server's game data: the folder ARES-GameDataExtract writes from an
-  installed game (`manifest.json`, the loot container types, the item catalogue with its names (`usable-items.json`,
-  `item-values.json`), and each map's loot sockets, placed loot
-  containers, dynamic loot spawners and loose item sockets). The 3D view draws loose item sockets as small diamonds in
-  their own colours; the View box shows or hides those on props and those on nature (`Socket.Loot.Nature.*`: trees,
-  rocks; hidden by default), and clicking one shows its options, data layer, item chance and covering rules. The
-  View box also lists the map's loot placement limiters (`loot-limiters.json`: zones that cap, per tag, how many sockets
-  inside them get loot) and draws them on request; opening one shows its caps and how many sockets each covers, and the
-  container and loose item socket inspectors list the limiters that cap the selected socket. The 3D
-  view draws the map under the containers from the map's collision file (`maps/<map>/<map>.collision`, ARES's `ARESCOLL` format, version 4; the editor
-  reads it as `Ares.Common.Maps.MapCollisionFile` writes it), with the doors closed, the bridges flat, the ice walls whole and the lifts down. Without that file the view shows only
-  the containers.
-- **Estimates contents.** The container and loose item socket inspectors show what the selection holds when it spawns:
-  the pool or rule it draws from, the number of stacks, and each tier, pool entry or extra stack with its items and
-  their chance. The editor draws the contents 10,000 times with a port of the server's roll (`Matching/ContainerContentRolls`
-  mirrors `LootContentRolls`, `Matching/LooseItemRolls` mirrors `LooseItemRolls`) from the current, unsaved files included,
-  reading the items' drop tags and placements (`usable-items.json`), the value loot tables and the container classes'
-  slot counts from the game data, and the weighted stack counts (`targetStacks`) from `loot-contents.json`. What the
-  game data leaves unset (a container type's per-group cap, a limiter's shape, radius and caps, a spawner's count)
-  takes the defaults of `loot-spawn.json`, as on the server; the editor reads them when it opens the server.
-- **Edits contents profiles** (`profiles` in `loot-contents.json`). Selecting a tag in the tag tree, a loose item
-  socket's tag level in its inspector, or a container class in the container inspector opens that type's profile:
-  create, edit or delete it. A profile keeps only some items, weights them (0 removes them), adds items the source does
-  not offer whatever their placement lists say (the contents estimate warns when the list refuses the container and
-  marks added items), scales the tiers and, for containers, sets the first stack's tier (or turns it off), the number of
-  stacks and the extra stack. What a profile leaves out comes from the profiles of the tags above it (and for a class,
-  of its container tag), shown greyed with the profile it comes from. The container and loose item socket inspectors
-  list the profiles that apply, and the problems the server would refuse show in the panel and with the estimate.
-- **Reads and writes** the loot files of the server's content folder: `loot-rules.json`,
-  `loot-spawn.json` and `loot-contents.json`. Saving keeps the server's file layout, member order,
-  members the editor does not know and the text of numbers it did not change, so an unchanged file is
-  written back byte for byte. A rule's item fields suggest the items a loot container can hold (the server's
-  `LoadoutDefinitions.ContainerItems`) as you type part of the technical or in-game name. Restart ARES-Host after saving; it loads the content when it starts.
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
+[![Game: ARC Raiders](https://img.shields.io/badge/game-ARC%20Raiders-738456)](#requirements)
+[![Chat on Fluxer](https://img.shields.io/badge/chat-Fluxer-4641d9)](https://fluxer.gg/8OkAz5OZ)
 
-ARES-Editor shares no code with ARES-Server; it depends on it only through these file formats.
+<img src="docs/screenshots/1-loot-map.png" alt="Loot map of Buried City in 3D, with a selected container, its chance and what it can hold" width="820">
 
-## Requirements
+[Features](#features) · [Status](#status) · [Getting started](#getting-started) · [Build from source](#build-from-source) · [More details](#more-details) · [Contributing](#contributing)
 
-- An ARES-Server install (the folder ARES-Host runs in) with its `content/` folder.
-- That install's game data, extracted with ARES-GameDataExtract (see the ARES-Server README).
+</div>
 
-Pick the server folder and the editor finds both the way ARES-Host does: `content-dir` and
-`game-data-dir` in its `ares-host.conf` (relative paths are relative to that file), else `content`
-and `gamedata` next to it. The content and game data folders can also be given directly. The editor
-remembers the last folders in its own settings file (`%APPDATA%\ARES-Editor\settings.json` on
-Windows, `~/.config/ARES-Editor/settings.json` elsewhere; `XDG_CONFIG_HOME` overrides `~/.config`).
+> [!NOTE]
+> **Unofficial project.** ARES is independent and is not affiliated with, endorsed by or sponsored by
+> Embark Studios. ARC Raiders and all related names and trademarks belong to their respective owners.
+> ARES-Editor ships no game files: it reads the content and game data of your own server.
 
-## Build and run
+## Features
 
-Requires the .NET 10 SDK (see `global.json`).
+- **A tab for each part of the game:** loot, ARCs, the raid world, raiders, the economy and quests. Items, skills, maps
+  and quests show by name, and values in metres, percent and seconds. [All 32 tabs](#more-details).
+- **Loot map in 3D:** every container and loose item of a map where it stands, how often it appears, and what it holds
+  with the chance of each item. Click one to change it, or everything of its kind.
+- **Spawn points from above:** drag ARC spawners around the map, with the roofs on or cut open.
+- **Paint the timetable:** pick a map condition and click the hours it should run.
+- **Trades, recipes and quests as cards:** what it costs on the left, what you get on the right.
+- **Less typing:** fill in the experience levels from a curve, or add a bigger stash size with one click.
+- **Your files stay yours:** only what you changed is saved, into the server's `my-changes/` folder. The shipped
+  content is never touched, so server updates don't undo your work.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/2-traders.png" alt="Traders tab with the offers of one trader as cards"></td>
+    <td width="33%"><img src="docs/screenshots/3-map-conditions.png" alt="Map conditions tab with today's timetable of each map"></td>
+    <td width="33%"><img src="docs/screenshots/4-spawn-points.png" alt="Spawn points tab with Buried City from above and its ARC spawners"></td>
+  </tr>
+  <tr>
+    <td align="center">Traders</td>
+    <td align="center">Map conditions</td>
+    <td align="center">Spawn points</td>
+  </tr>
+</table>
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Linux | ✅ Runs; every tab opens and all seven maps show in 3D |
+| Windows | ⚠️ Not tested yet |
+| Saving | ✅ ARES-Server loads what the editor saves. ⚠️ Not every setting has been tried in a live raid |
+| Quests | ⚠️ Changes the goals, rewards, texts and order of quests that exist; it can't make new ones |
+| Plugins | ⚠️ Changes made by server plugins don't show |
+
+> [!TIP]
+> **Help wanted:** if you run an ARES server, especially on Windows, tell us what works and what doesn't in the
+> [Fluxer server](https://fluxer.gg/8OkAz5OZ).
+
+## Getting started
+
+### Requirements
+
+- An [ARES-Server](https://github.com/NobodyByName/ARES-Server) install: the folder ARES-Host runs in, with its
+  `content/` folder.
+- That server's game data, [extracted with ARES-GameDataExtract](https://github.com/NobodyByName/ARES-Server/blob/main/docs/game-data.md#game-data).
+- Linux: WebKitGTK 4.1 (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`).
+- Windows: the Microsoft Edge WebView2 Runtime (included in current Windows 10 and 11).
+
+### Edit your server
+
+1. Run the editor ([Build from source](#build-from-source)).
+2. **Open server…** and pick the folder ARES-Host runs in. The editor finds the content, your changes and the game data
+   the way ARES-Host does; **Folders…** sets them by hand.
+3. Change what you like, then **Save**.
+4. Restart ARES-Host: it reads the content when it starts.
+
+To undo a change, set the shipped value again and save: it leaves your file.
+
+## Build from source
+
+Needs the .NET 10 SDK (version pinned in `global.json`).
 
 ```sh
 dotnet build ARES-Editor.slnx
 dotnet run --project src/Ares.Editor.App
-dotnet test --solution ARES-Editor.slnx
 ```
 
-Linux needs WebKitGTK 4.1 for the window (often packaged as `webkit2gtk-4.1` or
-`libwebkit2gtk-4.1-0`). The tests that read real data run when it is there: ARES-Server's `content/` next to this
-repository (or `ARES_CONTENT_DIR`), and an extracted game data folder named by `ARES_GAMEDATA_DIR`;
-otherwise they are skipped.
+## More details
 
-## Commit messages
+<details>
+<summary><b>What each tab changes</b></summary>
 
-Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), with the
-[type's emoji](https://gist.github.com/parmentf/359667bf23e08a1bd8241fbf47ecdef0) before the description, for
-example `feat(map): ✨ Show the loot placement limiters`. The types are `feat` ✨, `fix` 🐛, `docs` 📚, `style` 💎,
-`refactor` 🔨, `perf` 🚀, `test` 🚨, `build` 📦, `ci` 👷 and `chore` 🔧; the scope is optional.
+| Group | Tabs |
+| --- | --- |
+| 🎁 Loot | Loot map, Loot tables, Spawn chances, ARC drops, Breach extras |
+| 🤖 ARCs | Bestiary, Spawn points, Population, Armor & impacts, Hiding spots |
+| 🌩️ Raid world | Map conditions, World events |
+| 🧥 Raiders | Health & damage, Experience, Skill tree, Loadout, Free loadout, Starter cosmetics, Gadgets & skills |
+| 🛒 Economy | Traders, Nomadic Envoy, Workshop recipes, Workshop stations, Field crafting, Recycling, Repairs, Upgrades, Scrappy, Stash, Unlocks |
+| 📜 Story | Quests |
 
-Turn on the hook that checks each message as you commit, once per clone (CI checks them too):
+The **Overview** tab links to all of them, and shows content files no other tab knows. The hints on fields come from
+ARES-Server's [content file guides](https://github.com/NobodyByName/ARES-Server/blob/main/docs/content-files/README.md).
 
-```sh
-git config core.hooksPath .githooks
-```
+</details>
+
+<details>
+<summary><b>How saving works</b></summary>
+
+The editor writes only what differs from the shipped files into `my-changes/`, in the form ARES-Server's
+[my-changes guide](https://github.com/NobodyByName/ARES-Server/blob/main/docs/content-files/my-changes.md) describes.
+The files keep their own ids and units; names, metres and percent are only how the editor shows them.
+
+Saving refuses to overwrite a file that changed on disk since the editor read it. The order of shipped entries can't be
+changed this way.
+
+</details>
+
+<details>
+<summary><b>What the loot map shows</b></summary>
+
+- **Containers** are points in the colour of their chance, kind or origin. **Loose items** are small diamonds; those on
+  nature (trees, rocks) are hidden until you turn them on with the buttons over the map.
+- **Loot limits** are the zones that cap how many places inside them get loot. Opening one shows its caps and how many
+  places each covers; a selected container lists the limits it is under.
+- **The map itself** is drawn from its collision file, with the doors closed, the bridges flat, the ice walls whole and
+  the lifts down. Without that file only the containers show.
+- **Contents profiles** change what one kind of container or loose item holds: keep only some items, make items more or
+  less likely, add new ones, and set the number of stacks. What a profile leaves out comes from the kind above it, shown
+  greyed with where it comes from.
+
+</details>
+
+<details>
+<summary><b>How the contents are worked out</b></summary>
+
+For a selected container or loose item, the editor draws the contents 10,000 times with a port of the server's own roll,
+from the values on screen, saved or not. It shows the rule or pool it draws from, the number of stacks, and the chance of
+each item. What the server would refuse shows as a warning there.
+
+</details>
+
+<details>
+<summary><b>Where the editor looks and what it keeps</b></summary>
+
+In the server folder it reads `content-dir`, `my-changes-dir` and `game-data-dir` from `ares-host.conf` (relative paths
+are relative to that file), else it uses `content`, `my-changes` and `gamedata` next to it. It never writes to the content
+or the game data.
+
+It remembers the last folders in its own `settings.json`: `~/.config/ARES-Editor` on Linux (`XDG_CONFIG_HOME` overrides
+the base) or `%APPDATA%\ARES-Editor` on Windows.
+
+</details>
+
+<details>
+<summary><b>Project layout</b></summary>
+
+| Path | What it is |
+| --- | --- |
+| `src/Ares.Editor.Core` | Content files, game data, map geometry, loot matching and rolls |
+| `src/Ares.Editor.App` | Photino.Blazor desktop UI with a three.js map (`ARES-Editor` executable) |
+| `tests/Ares.Editor.Core.Tests` | Unit tests |
+| `tools/build-field-guide.mjs` | Writes the hints on fields again from ARES-Server's docs |
+
+ARES-Editor shares no code with ARES-Server; it depends on it only through its file formats.
+
+</details>
+
+## ARES repositories
+
+| Repository | What it is |
+| --- | --- |
+| [ARES-Server](https://github.com/NobodyByName/ARES-Server) | ARES-Host (sign-in, main menu, matchmaking) and ARES-Raid (runs the raid) |
+| [ARES-Launcher](https://github.com/NobodyByName/ARES-Launcher) | Player app: adds servers, signs in and starts the unmodified game |
+| **ARES-Editor** | This operator tool |
+
+## Contributing
+
+Contributions are welcome, from people and AI agents alike. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GPL-3.0-or-later; see `LICENSE` and `THIRD-PARTY-NOTICES.txt`.
+[GPL-3.0-or-later](LICENSE). Third-party material keeps its own licenses and notices
+([THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)).
