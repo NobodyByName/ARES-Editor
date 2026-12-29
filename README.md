@@ -53,13 +53,13 @@
 | Area | State |
 | --- | --- |
 | Linux | ✅ Runs; every tab opens and all seven maps show in 3D |
-| Windows | ⚠️ Not tested yet |
+| Windows | ✅ Runs; starts and edits a server's files without errors |
 | Saving | ✅ ARES-Server loads what the editor saves. ⚠️ Not every setting has been tried in a live raid |
 | Quests | ⚠️ Changes the goals, rewards, texts and order of quests that exist; it can't make new ones |
 | Plugins | ⚠️ Changes made by server plugins don't show |
 
 > [!TIP]
-> **Help wanted:** if you run an ARES server, especially on Windows, tell us what works and what doesn't in the
+> **Help wanted:** if you run an ARES server, on Linux or Windows, tell us what works and what doesn't in the
 > [Fluxer server](https://fluxer.gg/8OkAz5OZ).
 
 ## Getting started
