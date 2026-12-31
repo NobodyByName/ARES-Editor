@@ -95,6 +95,12 @@ public sealed class ContentLists
             $.quests[].questObjectiveNodes                          gameAssetId
             $.quests[].questObjectiveNodes[].action.parameters      name
             """),
+        ["trials.json"] = new("""
+            $.seasons               id
+            $.seasons[].windows     id
+            $.ranks                 id
+            $.trials                id
+            """),
         ["codex.json"] = new("""
             $.categories                                                                                id
             $.categories[].subCategories                                                                id

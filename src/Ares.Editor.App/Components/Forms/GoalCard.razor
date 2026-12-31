@@ -7,9 +7,9 @@
 @if (kind == "ATOMIC")
 {
     <div class="goal @(JsonEdit.Flag(Goal, "optional") ? "optional" : null)">
-        <span class="goal-icon" title="@JsonEdit.Text(action, "type")">@Look(JsonEdit.Text(action, "type")).Icon</span>
+        <span class="goal-icon" title="@JsonEdit.Text(action, "type")">@GoalWords.Action(JsonEdit.Text(action, "type")).Icon</span>
         <div class="goal-main">
-            <input class="goal-text" value="@JsonEdit.Text(JsonEdit.Group(Texts, $"{id}"), "title")" placeholder="@Look(JsonEdit.Text(action, "type")).Name" aria-label="Goal" title="{0} becomes the amount"
+            <input class="goal-text" value="@JsonEdit.Text(JsonEdit.Group(Texts, $"{id}"), "title")" placeholder="@GoalWords.Action(JsonEdit.Text(action, "type")).Name" aria-label="Goal" title="{0} becomes the amount"
                    @onchange="args => OnText.InvokeAsync((id, args.Value as string ?? string.Empty))" />
             @if (action is not null)
             {
@@ -17,7 +17,7 @@
                     <select aria-label="What to do" value="@JsonEdit.Text(action, "type")" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(action, "type", args.Value as string ?? string.Empty)))">
                         @foreach (string type in Scope.TextsOf("type"))
                         {
-                            <option value="@type">@Look(type).Icon @Look(type).Name</option>
+                            <option value="@type">@GoalWords.Action(type).Icon @GoalWords.Action(type).Name</option>
                         }
                     </select>
                     <span class="times">×</span>
@@ -26,37 +26,9 @@
                     {
                         string name = JsonEdit.Text(parameter, "name") ?? string.Empty;
                         string value = JsonEdit.Text(parameter, Value) ?? string.Empty;
-                        @if (value is "true" or "false")
+                        @if (_open || !GoalWords.IsDetail(name, value))
                         {
-                            @if (_open)
-                            {
-                                <span class="inline-field">@Parameter(name) <Toggle Value="@(value == "true")" Label="@name" ValueChanged="@(on => Scope.Edit(() => JsonEdit.Set(parameter, Value, on ? "true" : "false")))" /></span>
-                            }
-                        }
-                        else if (name == EnemyKind)
-                        {
-                            <select aria-label="Whom it counts on" title="Whom it counts on" value="@value" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(parameter, Value, args.Value as string ?? value)))">
-                                @foreach ((string enemy, string title) in s_enemies)
-                                {
-                                    <option value="@enemy">@title</option>
-                                }
-                            </select>
-                        }
-                        else if (s_numbers.Contains(name))
-                        {
-                            @if (_open)
-                            {
-                                <label class="inline-field">@Parameter(name) <JsonField Node="parameter" Name="value" Spec="@(new FieldSpec(name, FieldKind.Text))" /></label>
-                            }
-                        }
-                        else if (long.TryParse(value, out long target))
-                        {
-                            <ThingPicker Things="@(name == "Item" ? Scope.Names.Book.Items : Scope.Names.Book.Targets)" Class="tile-button" Title="@Parameter(name)"
-                                         OnPick="thing => Scope.Edit(() => JsonEdit.Set(parameter, Value, thing.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))"><ItemTile Thing="Scope.Names.Of(target)" /></ThingPicker>
-                        }
-                        else
-                        {
-                            <label class="inline-field">@Parameter(name) <JsonField Node="parameter" Name="value" Spec="@(new FieldSpec(name, FieldKind.Text))" /></label>
+                            <GoalParameter Name="@name" Value="@value" ValueChanged="picked => Scope.Edit(() => JsonEdit.Set(parameter, Value, picked))" />
                         }
                     }
                 </div>
@@ -116,12 +88,6 @@ else
 @code {
     private const string Value = "value";
     private const string OneRound = "roundConstraint";
-    private const string EnemyKind = "EnemyTargetType";
-
-    private static readonly (string Value, string Title)[] s_enemies = [("1", "🤖 ARCs"), ("2", "🧍 Raiders"), ("3", "🤖🧍 ARCs and raiders")];
-
-    // Their values are numbers, not ids of things.
-    private static readonly string[] s_numbers = ["CameraMode", "SecondsLeftInRound"];
 
     private static readonly (string Value, string Title)[] s_kinds =
         [("SEQUENCE", "⬇️ One after the other"), ("ALL_OF", "✅ All of these"), ("ANY_OF", "🔀 Any of these"), ("ANY_OF_EXCLUSIVE", "☝️ The first one begun"), ("N_OF", "🔢 So many of these")];
@@ -160,35 +126,6 @@ else
     /// <summary>The file edited.</summary>
     [CascadingParameter]
     public FormScope Scope { get; set; } = null!;
-
-    private static (string Icon, string Name) Look(string? type) => type switch
-    {
-        "Interact" => ("🖐️", "Use or search"),
-        "VisitPOI" => ("📍", "Go to"),
-        "Deliver" => ("📦", "Hand in"),
-        "Obtain" => ("🎒", "Own"),
-        "KillEnemy" => ("💥", "Destroy"),
-        "Photo" => ("📷", "Photograph"),
-        "Ping" => ("📢", "Ping"),
-        "Damage" => ("🔫", "Damage"),
-        "DestroyConstructablePart" => ("🧩", "Break a part"),
-        "DamageInstance" => ("🎯", "Hit"),
-        "HealInstance" => ("🩹", "Heal"),
-        "Extract" => ("🚀", "Extract"),
-        _ => ("🎯", Words.Of(type ?? "Goal")),
-    };
-
-    private static string Parameter(string name) => name switch
-    {
-        "SquadMatesCount" => "👥 Squad counts",
-        "MustBeFirstInteraction" => "🥇 Must be the first",
-        "AllowRepeatInteractions" => "🔁 Same one again",
-        "ExtractionRequired" => "🚀 Must extract",
-        "SquadMatePhotosCount" => "👥 Squad photos count",
-        "POIVolume" => "📍 Place",
-        "SecondsLeftInRound" => "⏳ Seconds left in the raid",
-        _ => Words.Of(name),
-    };
 
     private void SetFlag(string member, bool on) => Scope.Edit(() =>
     {

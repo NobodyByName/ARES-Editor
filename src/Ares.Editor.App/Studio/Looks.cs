@@ -66,6 +66,14 @@ public static class Looks
                 return "🏠";
             case ThingKind.Product:
                 return "🛍️";
+            case ThingKind.Arc:
+                return "🤖";
+            case ThingKind.Condition:
+                return MapConditions.Of(thing.TechnicalName ?? string.Empty).Icon;
+            case ThingKind.Group:
+                return QuestGroups.Enemies.Contains(thing) ? "🤖" : QuestGroups.Parts.Contains(thing) ? "🧩" : !QuestGroups.Items.Contains(thing) ? "🗂️" : thing.Name.Contains("grenade", StringComparison.OrdinalIgnoreCase) ? "💣" : "🔫";
+            case ThingKind.Trial:
+                return "🏅";
             case ThingKind.Cosmetic:
                 return SlotIcon(thing.Slot);
             case ThingKind.Unknown:

@@ -1,0 +1,178 @@
+@* A Trial: what to do, the points for it, and what each star takes and gives. *@
+@{
+    string? type = JsonEdit.Text(Trial, Type);
+    JsonObject? parameters = JsonEdit.Group(Trial, Parameters);
+    JsonArray stars = JsonEdit.List(Trial, Stars) ?? [];
+    string[] words = [TrialEdit.Trials, TrialEdit.Key(Trial)];
+}
+<div class="goal trial">
+    <span class="goal-icon" title="@type">@GoalWords.Action(type).Icon</span>
+    <div class="goal-main">
+        @if (Texts is not null)
+        {
+            <WordsField Session="Scope.Session" File="Texts" Language="@Language" Path="@([.. words, "description"])" Label="@(Note ?? GoalWords.Action(type).Name)" Required="true" />
+        }
+        <div class="goal-line">
+            <select aria-label="What to do" value="@type" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(Trial, Type, args.Value as string ?? string.Empty)))">
+                @foreach (string known in Scope.TextsOf(Type))
+                {
+                    <option value="@known">@GoalWords.Action(known).Icon @GoalWords.Action(known).Name</option>
+                }
+            </select>
+            @foreach ((string name, string value) in Values(parameters).Where(parameter => _open || !GoalWords.IsDetail(parameter.Name, parameter.Value)))
+            {
+                <span class="inline-field" @key="name">
+                    <GoalParameter Name="@name" Value="@value" ValueChanged="picked => Scope.Edit(() => JsonEdit.Set(parameters!, name, picked))" />
+                    @if (_open && name is GoalWords.Item or GoalWords.Place)
+                    {
+                        <button type="button" class="tile-remove" title="Any" aria-label="Remove" @onclick="() => Scope.Edit(() => parameters!.Remove(name))">✕</button>
+                    }
+                </span>
+            }
+            @if (Trial.ContainsKey(Condition))
+            {
+                <ThingPicker Things="Scope.Names.Book.Conditions" Class="tile-button" Title="Only during this map condition" OnPick="thing => SetCondition(thing.Id)"><ItemTile Thing="Scope.Names.Of(JsonEdit.Id(Trial, Condition))" /></ThingPicker>
+                @if (_open)
+                {
+                    <button type="button" class="tile-remove" title="In every raid" aria-label="Remove" @onclick="() => Scope.Edit(() => Trial.Remove(Condition))">✕</button>
+                }
+            }
+            <span class="inline-field" title="@FieldGuide.Find(Scope.File.Name, [TrialEdit.Trials, Multiplier])">Each counts <NumberInput Class="tile-input small" Label="Points for each" Min="0" Value="JsonEdit.Number(Trial, Multiplier)" ValueChanged="value => Scope.Edit(() => JsonEdit.Set(Trial, Multiplier, value ?? 1))" /> points</span>
+        </div>
+        @if (_open || JsonEdit.List(Trial, Maps) is { Count: > 0 })
+        {
+            <div class="goal-line"><span class="hint">🗺️ @(JsonEdit.List(Trial, Maps) is { Count: > 0 } ? "Only on" : "On any map")</span>
+                <IdBag Owner="Trial" Name="@Maps" Things="Scope.Names.Book.Maps.Select(map => Scope.Names.Of(map.Id))" Label="Map" /></div>
+        }
+        <div class="goal-line">
+            @for (int index = 0; index < stars.Count; index++)
+            {
+                int place = index;
+                JsonObject star = (JsonObject)stars[index]!;
+                <span class="trial-star" @key="index" title="@Needs(star)">
+                    <span>@string.Concat(Enumerable.Repeat("⭐", index + 1))</span>
+                    <NumberInput Class="tile-input" Integer="true" Min="1" Label="@($"Points for {Display.Count(index + 1, "star")}")" Value="JsonEdit.Number(star, Points)" ValueChanged="value => Scope.Edit(() => JsonEdit.Set(star, Points, value ?? 1))" />
+                    <select aria-label="Its reward comes from" title="What the star draws its reward from" value="@JsonEdit.Text(star, Reward)" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(star, Reward, args.Value as string ?? string.Empty)))">
+                        @foreach (string list in Lists)
+                        {
+                            <option value="@list">🎁 @Words.OfMember(list)</option>
+                        }
+                    </select>
+                    @if (_open && stars.Count > 1)
+                    {
+                        <button type="button" class="tile-remove" title="Remove this star" aria-label="Remove" @onclick="() => Scope.Edit(() => stars.RemoveAt(place))">✕</button>
+                    }
+                </span>
+            }
+            @if (!TrialEdit.StarsRise(Trial))
+            {
+                <span class="missing">⚠️ Each star needs more points than the one before</span>
+            }
+            @if (JsonEdit.Number(Trial, Multiplier) is null or <= 0)
+            {
+                <span class="missing">⚠️ Has to count more than 0 points</span>
+            }
+        </div>
+        @if (_open)
+        {
+            <div class="goal-line">
+                @if (stars.Count > 0)
+                {
+                    <button type="button" class="add-tile" title="The game shows three stars" @onclick="() => AddStar(stars)">＋ Star</button>
+                }
+                @if (parameters is not null)
+                {
+                    @if (!parameters.ContainsKey(GoalWords.Item))
+                    {
+                        <ThingPicker Things="Scope.Names.GoalItems" Label="Only with an item" OnPick="thing => SetParameter(parameters, GoalWords.Item, thing.Id)" />
+                    }
+                    @if (!parameters.ContainsKey(GoalWords.Place))
+                    {
+                        <ThingPicker Things="Scope.Names.Book.Targets" Label="Only in a place" OnPick="thing => SetParameter(parameters, GoalWords.Place, thing.Id)" />
+                    }
+                }
+                @if (!Trial.ContainsKey(Condition))
+                {
+                    <ThingPicker Things="Scope.Names.Book.Conditions" Label="Only during a map condition" OnPick="thing => SetCondition(thing.Id)" />
+                }
+            </div>
+            @if (Texts is not null)
+            {
+                <div class="words"><WordsField Session="Scope.Session" File="Texts" Language="@Language" Path="@([.. words, "longDescription"])" Label="More about it" Rows="2" /></div>
+            }
+            <Internals Node="Trial" Path="@([TrialEdit.Trials])" Names="@(["id", "windowId", "imageId"])" />
+        }
+    </div>
+    <span class="list-tools">
+        <ChangeMark List="(JsonArray)Trial.Parent!" Entry="Trial" />
+        @ChildContent
+        <button type="button" class="quiet" title="More" @onclick="() => _open = !_open">⚙️</button>
+        @if (Texts is not null)
+        {
+            <button type="button" class="quiet remove" title="@(Removable ? "Remove" : "A week needs a Trial")" aria-label="Remove" disabled="@(!Removable)" @onclick="OnRemove">🗑</button>
+        }
+    </span>
+</div>
+
+@code {
+    private const string Type = "type";
+    private const string Parameters = "parameters";
+    private const string Condition = "mapCondition";
+    private const string Maps = "mapIds";
+    private const string Multiplier = "multiplier";
+    private const string Stars = "stars";
+    private const string Points = "points";
+    private const string Reward = "reward";
+
+    private bool _open;
+
+    /// <summary>The Trial.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Trial { get; set; } = null!;
+
+    /// <summary>The file with the words, or null when the server has none.</summary>
+    [Parameter]
+    public ContentFile? Texts { get; set; }
+
+    /// <summary>The language the words show in.</summary>
+    [Parameter]
+    public string Language { get; set; } = TextEdit.English;
+
+    /// <summary>What to say above it, in place of what to do.</summary>
+    [Parameter]
+    public string? Note { get; set; }
+
+    /// <summary>Whether it can be removed; a week needs one.</summary>
+    [Parameter]
+    public bool Removable { get; set; } = true;
+
+    /// <summary>Called to remove it.</summary>
+    [Parameter]
+    public EventCallback OnRemove { get; set; }
+
+    /// <summary>More buttons.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private IEnumerable<string> Lists => (JsonEdit.Group(Scope.File.Root, TrialEdit.Rewards) ?? []).Select(list => list.Key);
+
+    private static IEnumerable<(string Name, string Value)> Values(JsonObject? parameters) => [.. (parameters ?? []).Select(parameter => (parameter.Key, parameter.Value?.ToString() ?? string.Empty))];
+
+    private string? Needs(JsonObject star) => JsonEdit.Number(Trial, Multiplier) is > 0 and var each ? $"Takes {Looks.Number(Math.Ceiling((JsonEdit.Number(star, Points) ?? 0) / each))} in one raid" : null;
+
+    private void SetCondition(long id) => Scope.Edit(() => JsonEdit.Set(Trial, Condition, id));
+
+    private void SetParameter(JsonObject parameters, string name, long id) => Scope.Edit(() => JsonEdit.Set(parameters, name, id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    private void AddStar(JsonArray stars) => Scope.Edit(() =>
+    {
+        JsonObject star = (JsonObject)stars[^1]!.DeepClone();
+        JsonEdit.Set(star, Points, (JsonEdit.Number(star, Points) ?? 0) + 1000);
+        stars.Add(star);
+    });
+}

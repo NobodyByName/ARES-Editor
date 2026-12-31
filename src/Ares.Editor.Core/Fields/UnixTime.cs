@@ -32,5 +32,11 @@ public static class UnixTime
         return seconds < start ? $"Opens {Day(start.Value)}" : seconds >= end ? $"Ended {Day(end.Value)}" : end is < NoEnd ? $"Open until {Day(end.Value)}" : "Open";
     }
 
+    /// <summary>The days something is open.</summary>
+    /// <param name="start">When it starts.</param>
+    /// <param name="end">When it ends.</param>
+    /// <returns>Both days, with the year.</returns>
+    public static string Days(double start, double end) => $"{DateTimeOffset.FromUnixTimeSeconds((long)start).ToString("d MMM", CultureInfo.InvariantCulture)} – {Day(end)}";
+
     private static string Day(double seconds) => DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 }

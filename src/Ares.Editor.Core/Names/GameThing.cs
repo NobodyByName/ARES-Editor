@@ -47,6 +47,18 @@ public enum ThingKind
 
     /// <summary>A product of the store.</summary>
     Product,
+
+    /// <summary>A kind of ARC.</summary>
+    Arc,
+
+    /// <summary>A map condition.</summary>
+    Condition,
+
+    /// <summary>ARCs, items or parts a goal names together, by a number.</summary>
+    Group,
+
+    /// <summary>A Trial.</summary>
+    Trial,
 }
 
 /// <summary>Something the content files name by id or technical name.</summary>

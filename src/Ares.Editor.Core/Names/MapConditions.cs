@@ -1,6 +1,4 @@
-using Ares.Editor.Core.Names;
-
-namespace Ares.Editor.App.Studio;
+namespace Ares.Editor.Core.Names;
 
 /// <summary>A map condition as players know it.</summary>
 /// <param name="Key">Its name in the content files.</param>

@@ -87,6 +87,13 @@ else
             yield return ("🏛️", Names.Of(JsonEdit.Id(project, "id")).Name, "Projects", "projects", $"{JsonEdit.Id(project, "id")}");
         }
 
+        ContentFile? trialTexts = File(TrialEdit.TextsFileName);
+        foreach ((string text, long trial) in JsonEdit.Objects(File(TrialEdit.FileName)?.Root, TrialEdit.Trials).Select(trial => (Text: TextEdit.Get(trialTexts?.Root, TextEdit.English, [TrialEdit.Trials, TrialEdit.Key(trial), "description"]) ?? string.Empty, Id: JsonEdit.Id(trial, "id")))
+            .Where(trial => trial.Text.Contains(query, StringComparison.OrdinalIgnoreCase)).DistinctBy(trial => trial.Text, StringComparer.OrdinalIgnoreCase).Take(12))
+        {
+            yield return ("🏅", text, "Trials", "trials", $"{trial}");
+        }
+
         foreach (string key in (string[])["trader-offers.json", "item-repairs.json", "item-upgrades.json", "item-recycling.json"])
         {
             int count = Entries(key).Count(entry => OfferSearch.Matches(Names, entry, query));

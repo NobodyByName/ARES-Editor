@@ -37,11 +37,15 @@ else
     [Parameter]
     public string? After { get; set; }
 
+    /// <summary>Whether an end can also be none.</summary>
+    [Parameter]
+    public bool Endless { get; set; } = true;
+
     /// <summary>The file edited.</summary>
     [CascadingParameter]
     public FormScope Scope { get; set; } = null!;
 
-    private bool HasNone => After is not null;
+    private bool HasNone => Endless && After is not null;
 
     private double? Seconds => JsonEdit.Number(Node, Name);
 

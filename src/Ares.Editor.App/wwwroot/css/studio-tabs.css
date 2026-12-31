@@ -282,3 +282,18 @@
 .store-products td:last-child { width: 1%; white-space: nowrap; text-align: right; }
 .store-products .more-row td { width: auto; border-top: none; text-align: left; white-space: normal; }
 .store-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid var(--line); }
+
+/* Trials */
+.trial .words-field { font-weight: 600; }
+.trial .words-field .field-label { font-weight: 400; }
+.trial + .group-card, .tiles + .group-card { margin-top: 14px; }
+.group-card.wide > .group-body > .tiles.roomy { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.tiles + .danger { margin-top: 12px; }
+.trial-star { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 9px; background: #1d2026; font-size: 12px; white-space: nowrap; }
+.trial-lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 6px 26px; }
+.trial-lots .drop { flex-wrap: nowrap; }
+.trial-ranks td:nth-child(3) { white-space: nowrap; }
+.rank-name { display: flex; align-items: flex-end; gap: 8px; min-width: 220px; }
+.rank-name .words-field { flex: 1; }
+.rank-name input[type="color"] { width: 34px; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #15171c; cursor: pointer; }
+.rank-share { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }

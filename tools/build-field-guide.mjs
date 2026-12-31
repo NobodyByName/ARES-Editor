@@ -77,6 +77,7 @@ const sources = {
   'quests.json': ['quests', ['Quests', 'Goals']],
   'reward-passes.json': ['reward-passes', null],
   'projects.json': ['projects', null],
+  'trials.json': ['trials', null],
   'store.json': ['store', null],
   'outpost.json': ['outpost', ['Fields']],
   'outpost-offers.json': ['workshop', ['Recipes']],
@@ -87,7 +88,7 @@ const plain = text => text
   .replace(/^`true`:\s*/, 'On: ').replace(/`true`: /g, 'On: ').replace(/`false`: /g, 'Off: ')
   .replace(/^`false` /, 'Off: ')
   // The editor shows metres and seconds next to the values, and dates as dates.
-  .replace(/,? in centimetres/g, '').replace(/, in Unix seconds/g, '').replace(/ \(cm\/s²?\)/g, '')
+  .replace(/,? in centimetres/g, '').replace(/, in Unix seconds/g, '').replace(/ Dates are in Unix seconds\./g, '').replace(/ \(cm\/s²?\)/g, '')
   .replace(/[`*]/g, '').replace(/\s+/g, ' ').trim();
 
 const names = cell => [...cell.matchAll(/`([^`]+)`/g)].map(match => match[1].replace(/\[\]/g, '').replace(/\.….?/g, '.').replace(/\.\./g, '.'))

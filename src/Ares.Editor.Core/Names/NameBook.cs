@@ -45,6 +45,9 @@ public sealed class NameBook
     /// <summary>The things quest goals can ask for, by name.</summary>
     public IReadOnlyList<GameThing> Targets { get; private set; } = [];
 
+    /// <summary>The map conditions, by name; their technical name is that of the content files (<c>NightRaid</c>).</summary>
+    public IReadOnlyList<GameThing> Conditions { get; private set; } = [];
+
     /// <summary>The maps: scenario name (<c>TheDam</c>), world name (<c>TheDam_02_P</c>) and asset id.</summary>
     public IReadOnlyList<GameMap> Maps { get; private set; } = [];
 
@@ -168,8 +171,20 @@ public sealed class NameBook
         return new GameThing(Id(row), technical, Words.Of(technical), ThingKind.Target);
     }
 
+    private static GameThing ConditionOf(JsonElement row)
+    {
+        MapCondition condition = MapConditions.Of((Text(row, "identifier") ?? string.Empty).Split('.')[^1]);
+        return new GameThing(Id(row), condition.Key, condition.Name, ThingKind.Condition);
+    }
+
     private void ReadOthers(string directory)
     {
+        Conditions = [.. Rows(directory, "map-conditions.json").Select(ConditionOf).OrderBy(condition => condition.Name, StringComparer.OrdinalIgnoreCase)];
+        foreach (GameThing condition in Conditions)
+        {
+            Add(condition, byNameToo: false);
+        }
+
         List<GameThing> skills = [.. Rows(directory, "character-skills.json").Select(SkillOf)];
         List<GameThing> cosmetics = [];
         JsonElement[] cosmeticRows = Rows(directory, "cosmetics.json");

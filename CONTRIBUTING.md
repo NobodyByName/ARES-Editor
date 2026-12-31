@@ -19,6 +19,7 @@ every rule below applies to both. Read the [README](README.md) first.
   | `Matching/LooseItemRolls` | `LooseItemRolls` |
   | `Content/Files` (what saving writes) | The merge of `my-changes/`, described in `docs/content-files/my-changes.md` |
   | The reader of `<map>.collision` (`ARESCOLL`, version 4) | `Ares.Common.Maps.MapCollisionFile` |
+  | `Names/QuestGroups` | `Ares.Structs.Game.World.QuestGroups` |
 
 - The hints on fields come from ARES-Server's `docs/content-files/`. After those change, write them again with
   `node tools/build-field-guide.mjs`.

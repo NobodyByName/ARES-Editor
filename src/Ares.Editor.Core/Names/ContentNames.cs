@@ -66,6 +66,18 @@ public sealed class ContentNames
             .Concat(UnlockIds().Select(Of).Where(thing => thing.Kind is ThingKind.Unlock or ThingKind.Cosmetic)).DistinctBy(thing => thing.Id).OrderBy(thing => thing.Name, StringComparer.OrdinalIgnoreCase),
     ];
 
+    /// <summary>What a goal can be about, by name: groups of ARCs, single ones, objects and places.</summary>
+    public IEnumerable<GameThing> GoalTargets => QuestGroups.Enemies.Concat((_content ??= Read()).Values.Where(thing => thing.Kind == ThingKind.Arc).OrderBy(arc => arc.Name, StringComparer.OrdinalIgnoreCase)).Concat(Book.Targets);
+
+    /// <summary>What a goal can be done with: groups of items, and single ones.</summary>
+    public IEnumerable<GameThing> GoalItems => QuestGroups.Items.Concat(Book.Items);
+
+    /// <summary>What a goal names. A group that is not known keeps its number.</summary>
+    /// <param name="id">The number, or 0 for anything.</param>
+    /// <returns>The thing.</returns>
+    public GameThing OfGoal(long id) => id == 0 ? new GameThing(0, null, "Anything", ThingKind.Unknown)
+        : QuestGroups.Find(id) ?? (Of(id) is { Kind: not ThingKind.Unknown } known ? known : new GameThing(id, null, string.Create(CultureInfo.InvariantCulture, $"Group #{id}"), ThingKind.Group));
+
     /// <summary>Call after an edit: what the content names may have changed.</summary>
     public void Refresh() => (_content, _holdable, _rewards) = (null, null, null);
 
@@ -174,6 +186,7 @@ public sealed class ContentNames
         }
 
         ReadSlots(things);
+        ReadArcs(things);
 
         // What nothing asks for has no name of its own.
         foreach (long id in UnlockIds())
@@ -205,6 +218,29 @@ public sealed class ContentNames
             foreach (JsonObject required in JsonEdit.Objects(offer, "requiredItems"))
             {
                 Add(JsonEdit.Id(required, "gameAssetId"), $"Recipe: {made}", ThingKind.Unlock);
+            }
+        }
+    }
+
+    // The game data has no names for the ARCs that goals count. The Codex does: its entry about one opens by damaging or destroying it.
+    private void ReadArcs(Dictionary<long, GameThing> things)
+    {
+        JsonObject? texts = _library.Find("codex-texts.json")?.Root["en"] as JsonObject;
+        foreach (JsonObject entry in JsonEdit.Objects(_library.Find("codex.json")?.Root, "categories").SelectMany(category => JsonEdit.Objects(category, "subCategories")).SelectMany(part => JsonEdit.Objects(part, "entries")))
+        {
+            if (JsonEdit.Text(JsonEdit.Group(texts, JsonEdit.Id(entry, "id").ToString(CultureInfo.InvariantCulture)), "title") is not { } name)
+            {
+                continue;
+            }
+
+            foreach (JsonObject goal in JsonEdit.Objects(entry, "blocks").SelectMany(block => JsonEdit.Objects(block, "textEntries")).Select(text => JsonEdit.Group(text, "unlockObjective")).OfType<JsonObject>()
+                .Where(goal => JsonEdit.Text(goal, "type") is "Damage" or "KillEnemy"))
+            {
+                string? target = JsonEdit.Objects(goal, "parameters").Where(parameter => JsonEdit.Text(parameter, "name") == "Target").Select(parameter => JsonEdit.Text(parameter, "value")).FirstOrDefault();
+                if (long.TryParse(target, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long arc) && arc != 0)
+                {
+                    things.TryAdd(arc, new GameThing(arc, null, name, ThingKind.Arc));
+                }
             }
         }
     }
