@@ -1275,8 +1275,8 @@
     ["","name","Its English name, only for the messages of ARES."],
     ["","assetId","An item every pass names. Keep it."],
     ["","points","The currency of the points in this pass."],
-    ["","startAt","When it is open. Players keep what they got from a pass that is over."],
-    ["","endAt","When it is open. Players keep what they got from a pass that is over."],
+    ["","startAt","When it is open, unless its live event says otherwise. Players keep what they got from a pass that is over."],
+    ["","endAt","When it is open, unless its live event says otherwise. Players keep what they got from a pass that is over."],
     ["","freeItem","The items that show that a player has the pass, and that they bought it. Both are in items."],
     ["","premiumItem","The items that show that a player has the pass, and that they bought it. Both are in items."],
     ["","pages.pageId","The page's id."],
@@ -1295,8 +1295,8 @@
     ["","id","The project's id. Accounts keep their progress under it, so don't change it."],
     ["","dataAssetId","The game's own data of the project, with its pictures. The game has it only for its own projects."],
     ["","projectType","GENERAL, or SEASONAL for one of an event."],
-    ["","startDate","When it is open."],
-    ["","endDate","When it is open."],
+    ["","startDate","When it is open, unless its live event says otherwise."],
+    ["","endDate","When it is open, unless its live event says otherwise."],
     ["","requirements.projecRequirements","The projects that must be done first. The game spells it this way."],
     ["","phases.steps","The steps, done one after the other."],
     ["","rewards","What the last step gives on top."],
@@ -1337,6 +1337,14 @@
     ["","shares","What a table does at the end of a week, from the top: this share of the players goes up so many ranks, or down below zero. They are 1 together."],
     ["","topN","Optional. The rank is for the first players of the table below it, whatever that table says."],
     ["","rewards","Optional. What it gives at the end of the season, written like those of the store."]
+  ],
+  "events.json": [
+    ["events","name","Its English name. The console finds it by this name."],
+    ["events","state","dates: on by its dates. on or off: always so, whatever the dates. While it is on it has no end, so its projects are told to the game as ones that stay, without the clock."],
+    ["events","rewardPasses","Its Reward Passes, by battlePassId."],
+    ["events","projects","Its projects, by id."],
+    ["events","startAt","Optional. When it starts and ends. Without them, each pass and project keeps the dates of its own file."],
+    ["events","endAt","Optional. When it starts and ends. Without them, each pass and project keeps the dates of its own file."]
   ],
   "store.json": [
     ["","enabled","Off: closes the store. Players keep what they bought."],

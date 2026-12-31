@@ -25,7 +25,7 @@
 ## Features
 
 - **A tab for each part of the game:** loot, ARCs, the raid world, raiders, progression, the economy and quests. Items,
-  skills, maps and quests show by name, and values in metres, percent and seconds. [All 37 tabs](#more-details).
+  skills, maps and quests show by name, and values in metres, percent and seconds. [All 38 tabs](#more-details).
 - **Loot map in 3D:** every container and loose item of a map where it stands, how often it appears, and what it holds
   with the chance of each item. Click one to change it, or everything of its kind.
 - **Spawn points from above:** drag ARC spawners around the map, with the roofs on or cut open.
@@ -118,7 +118,7 @@ dotnet run --project src/Ares.Editor.App
 | 🤖 ARCs | Bestiary, Spawn points, Population, Armor & impacts, Hiding spots |
 | 🌩️ Raid world | Map conditions, World events |
 | 🧥 Raiders | Health & damage, Experience, Skill tree, Loadout, Free loadout, Starter cosmetics, Gadgets & skills |
-| 🏆 Progression | Reward Passes, Projects, Outpost, Trials |
+| 🏆 Progression | Reward Passes, Projects, Outpost, Live events, Trials |
 | 🛒 Economy | Traders, Store, Nomadic Envoy, Workshop recipes, Workshop stations, Field crafting, Recycling, Repairs, Upgrades, Scrappy, Stash, Unlocks |
 | 📜 Story | Quests |
 

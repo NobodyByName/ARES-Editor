@@ -49,6 +49,7 @@ public static class StudioTabs
         new("reward-passes", Progression, "🎫", "Reward Passes", "What each level takes and gives, and when a pass is open", ["reward-passes.json"], typeof(RewardPassesTab)),
         new("projects", Progression, "🏛️", "Projects", "Steps, what they ask for, rewards and texts", ["projects.json", "project-texts.json"], typeof(ProjectsTab)),
         new("outpost", Progression, "🏕️", "Outpost", "Rooms, furniture and moving in", ["outpost.json", "outpost-offers.json"], typeof(OutpostTab)),
+        new("live-events", Progression, "🎉", "Live events", "When each is on, with its Reward Passes and projects", ["events.json"], typeof(EventsTab)),
         new("trials", Progression, "🏅", "Trials", "The five of each week, their stars, ranks and seasons", ["trials.json", "trial-texts.json"], typeof(TrialsTab)),
 
         new("traders", Economy, "🛒", "Traders", "What each trader sells, and for what", ["trader-offers.json"], typeof(TradersTab)),

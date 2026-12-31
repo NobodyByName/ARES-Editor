@@ -1,5 +1,9 @@
 @* A date in UTC. An end can also be none. *@
-@if (HasNone && Seconds >= UnixTime.NoEnd)
+@if (Missing is not null && Seconds is null)
+{
+    <span class="date-field"><span>@Missing</span><button type="button" class="quiet" @onclick="SetFirst">📅 Set one</button></span>
+}
+else if (HasNone && Seconds >= UnixTime.NoEnd)
 {
     <span class="date-field"><span>No end</span><button type="button" class="quiet" @onclick="() => Set(DateTimeOffset.UtcNow.AddMonths(1).ToUnixTimeSeconds())">📅 Set one</button></span>
 }
@@ -10,6 +14,10 @@ else
         @if (HasNone)
         {
             <button type="button" class="quiet" title="Never ends" aria-label="No end" @onclick="() => Set(UnixTime.NoEnd)">∞</button>
+        }
+        @if (Missing is not null)
+        {
+            <button type="button" class="quiet" title="@Missing" aria-label="@($"No {Label}")" @onclick="() => Scope.Edit(() => Node.Remove(Name))">✕</button>
         }
     </span>
 }
@@ -37,6 +45,10 @@ else
     [Parameter]
     public string? After { get; set; }
 
+    /// <summary>What it means to leave the date out, or null when it has to be there.</summary>
+    [Parameter]
+    public string? Missing { get; set; }
+
     /// <summary>Whether an end can also be none.</summary>
     [Parameter]
     public bool Endless { get; set; } = true;
@@ -48,6 +60,13 @@ else
     private bool HasNone => Endless && After is not null;
 
     private double? Seconds => JsonEdit.Number(Node, Name);
+
+    // Today, or a month after the start.
+    private void SetFirst()
+    {
+        DateTimeOffset today = new(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+        Set(After is null ? today.ToUnixTimeSeconds() : DateTimeOffset.FromUnixTimeSeconds((long)(JsonEdit.Number(Node, After) ?? today.ToUnixTimeSeconds())).AddMonths(1).ToUnixTimeSeconds());
+    }
 
     private void Set(long? seconds)
     {

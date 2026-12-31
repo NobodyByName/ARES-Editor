@@ -101,6 +101,7 @@ public sealed class ContentLists
             $.ranks                 id
             $.trials                id
             """),
+        ["events.json"] = new("$.events name"),
         ["codex.json"] = new("""
             $.categories                                                                                id
             $.categories[].subCategories                                                                id

@@ -29,6 +29,7 @@
             <span class="bar-gap"></span>
             <ListTools List="passes" Entry="pass" Copyable="false" />
         </div>
+        <EventNote Session="Session" List="@LiveEventEdit.Passes" Id="IdOf(pass)" />
         <div class="tiles roomy" @key="IdOf(pass)">
             <FieldTile Label="Opens" Path="@(["passes", "startAt"])" Wide="true"><DateField Node="pass" Name="startAt" Label="Opens" /></FieldTile>
             <FieldTile Label="Ends" Path="@(["passes", "endAt"])" Wide="true"><DateField Node="pass" Name="endAt" After="startAt" Label="Ends" /></FieldTile>
@@ -135,5 +136,5 @@
 
     private static long IdOf(JsonObject pass) => JsonEdit.Id(pass, "battlePassId");
 
-    private static string StateOf(JsonObject pass) => UnixTime.State(JsonEdit.Number(pass, "startAt"), JsonEdit.Number(pass, "endAt"), DateTimeOffset.UtcNow);
+    private string StateOf(JsonObject pass) => LiveEventEdit.State(File(LiveEventEdit.FileName)?.Root, LiveEventEdit.Passes, IdOf(pass), JsonEdit.Number(pass, "startAt"), JsonEdit.Number(pass, "endAt"), DateTimeOffset.UtcNow);
 }

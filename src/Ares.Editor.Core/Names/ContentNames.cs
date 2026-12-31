@@ -250,6 +250,8 @@ public sealed class ContentNames
         foreach (JsonObject pass in JsonEdit.Objects(_library.Find("reward-passes.json")?.Root, "passes"))
         {
             string name = JsonEdit.Text(pass, "name") ?? "Reward Pass";
+            long itself = JsonEdit.Id(pass, "battlePassId");
+            things.TryAdd(itself, new GameThing(itself, null, name, ThingKind.Pass));
             foreach ((string member, string shown) in ((string, string)[])[("freeItem", $"{name} Reward Pass"), ("premiumItem", $"Premium {name} Reward Pass")])
             {
                 if (JsonEdit.Id(pass, member) is var id and not 0)

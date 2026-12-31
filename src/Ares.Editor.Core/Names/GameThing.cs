@@ -59,6 +59,9 @@ public enum ThingKind
 
     /// <summary>A Trial.</summary>
     Trial,
+
+    /// <summary>A Reward Pass itself, not an item that opens it.</summary>
+    Pass,
 }
 
 /// <summary>Something the content files name by id or technical name.</summary>

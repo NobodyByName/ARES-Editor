@@ -1,0 +1,28 @@
+@* Says that a live event decides when a Reward Pass or project is open, with a way to it. *@
+@if (LiveEventEdit.Of(Session.Workspace!.Library.Find(LiveEventEdit.FileName)?.Root, List, Id) is { } live)
+{
+    string name = LiveEventEdit.NameOf(live);
+    <p class="event-note">🎉 It belongs to the live event <button type="button" class="hit" title="Open the event" @onclick="@(() => Navigator.Open("live-events", name))"><strong>@name</strong></button>
+        <span class="hint">@(JsonEdit.Text(live, LiveEventEdit.Switch) == "dates" ? "Its dates count where the event has none." : $"The event is {JsonEdit.Text(live, LiveEventEdit.Switch)}, whatever these dates.")</span></p>
+}
+
+@code {
+    /// <summary>The session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>Whether it is one of the passes or of the projects of an event: the name of that list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string List { get; set; } = string.Empty;
+
+    /// <summary>Its id.</summary>
+    [Parameter]
+    [EditorRequired]
+    public long Id { get; set; }
+
+    /// <summary>Opens other tabs.</summary>
+    [Inject]
+    private StudioNavigator Navigator { get; set; } = null!;
+}

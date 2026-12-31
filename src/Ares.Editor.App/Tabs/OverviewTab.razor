@@ -87,6 +87,11 @@ else
             yield return ("🏛️", Names.Of(JsonEdit.Id(project, "id")).Name, "Projects", "projects", $"{JsonEdit.Id(project, "id")}");
         }
 
+        foreach (string name in LiveEventEdit.Events(File(LiveEventEdit.FileName)?.Root).Select(LiveEventEdit.NameOf).Where(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            yield return ("🎉", name, "Live events", "live-events", name);
+        }
+
         ContentFile? trialTexts = File(TrialEdit.TextsFileName);
         foreach ((string text, long trial) in JsonEdit.Objects(File(TrialEdit.FileName)?.Root, TrialEdit.Trials).Select(trial => (Text: TextEdit.Get(trialTexts?.Root, TextEdit.English, [TrialEdit.Trials, TrialEdit.Key(trial), "description"]) ?? string.Empty, Id: JsonEdit.Id(trial, "id")))
             .Where(trial => trial.Text.Contains(query, StringComparison.OrdinalIgnoreCase)).DistinctBy(trial => trial.Text, StringComparer.OrdinalIgnoreCase).Take(12))

@@ -78,6 +78,7 @@ const sources = {
   'reward-passes.json': ['reward-passes', null],
   'projects.json': ['projects', null],
   'trials.json': ['trials', null],
+  'events.json': ['events', null],
   'store.json': ['store', null],
   'outpost.json': ['outpost', ['Fields']],
   'outpost-offers.json': ['workshop', ['Recipes']],

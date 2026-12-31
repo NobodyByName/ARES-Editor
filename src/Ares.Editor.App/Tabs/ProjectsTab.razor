@@ -13,7 +13,7 @@
             @foreach (JsonObject project in projects.OfType<JsonObject>())
             {
                 <button type="button" class="project-link @(project == open ? "on" : null)" @key="IdOf(project)" @onclick="() => _project = IdOf(project)">
-                    <span class="big-icon">@IconOf(project)</span><span><strong>@TitleOf(project)</strong><span class="hint">@UnixTime.State(JsonEdit.Number(project, "startDate"), JsonEdit.Number(project, "endDate"), DateTimeOffset.UtcNow)</span></span>
+                    <span class="big-icon">@IconOf(project)</span><span><strong>@TitleOf(project)</strong><span class="hint">@LiveEventEdit.State(File(LiveEventEdit.FileName)?.Root, LiveEventEdit.Projects, IdOf(project), JsonEdit.Number(project, "startDate"), JsonEdit.Number(project, "endDate"), DateTimeOffset.UtcNow)</span></span>
                 </button>
             }
         </nav>
@@ -31,6 +31,7 @@
                         <button type="button" class="danger" title="@(IsAwaited(open) ? "Players move into the Outpost with this project. Choose another one in the Outpost tab first" : "Remove this project")" disabled="@IsAwaited(open)" @onclick="() => EditBoth(scope, edit => edit.Remove(open))">🗑 Remove</button>
                     }
                 </div>
+                <EventNote Session="Session" List="@LiveEventEdit.Projects" Id="IdOf(open)" />
                 <div class="tiles roomy">
                     <FieldTile Label="Opens" Path="@(["projects", "startDate"])" Wide="true"><DateField Node="open" Name="startDate" Label="Opens" /></FieldTile>
                     <FieldTile Label="Ends" Path="@(["projects", "endDate"])" Wide="true"><DateField Node="open" Name="endDate" After="startDate" Label="Ends" /></FieldTile>
