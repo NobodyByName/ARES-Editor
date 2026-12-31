@@ -113,5 +113,11 @@ else
         {
             yield return ("🎫", $"{levels}×", "in Reward Passes", "reward-passes", null);
         }
+
+        int products = StoreEdit.Products(File(StoreEdit.FileName)?.Root).Count(product => OfferSearch.Matches(Names, product, query));
+        if (products > 0)
+        {
+            yield return ("🛍️", $"{products}×", "in Store", "store", null);
+        }
     }
 }

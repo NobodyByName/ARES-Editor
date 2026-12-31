@@ -1,4 +1,4 @@
-@* What a Reward Pass gives, as tiles. The colours and parts of an outfit stand folded behind it. *@
+@* What a Reward Pass or a product gives, as tiles. The colours and parts of an outfit stand folded behind it. *@
 @{
     JsonArray list = JsonEdit.List(Owner, Name) ?? [];
     ILookup<JsonObject, JsonObject> parts = Flat ? s_none : RewardEdit.PartsIn(Book, list);

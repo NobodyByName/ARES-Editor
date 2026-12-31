@@ -4,7 +4,7 @@ using Ares.Editor.Core.Names;
 namespace Ares.Editor.Core.Content.Files;
 
 /// <summary>
-/// What a Reward Pass gives: a list of items, each with an <c>amount</c> when it is more than one and with what sits in it as
+/// What a Reward Pass or the store gives: a list of items, each with an <c>amount</c> when it is more than one and with what sits in it as
 /// <c>parts</c>. An outfit has the colours and parts it is worn with in it, and those that can take their place follow it.
 /// </summary>
 public static class RewardEdit

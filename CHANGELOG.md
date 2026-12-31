@@ -12,6 +12,8 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 - **Projects:** their dates, texts in every language, steps, quests and rewards. Add steps, or start a new project from a
   copy.
 - **Outpost:** what rooms, furniture and designs cost, what each room opens, and what stands in the first room.
+- **Store:** products, bundles and their prices, the rows of each page with their titles, and until when something is sold.
+  One switch takes away the packs of Raider Tokens for coins.
 - Emotes, weapon skins, furniture and what players learn show by name, and the parts of an outfit by the outfit's name.
 
 ### Fixed

@@ -44,6 +44,9 @@ public enum ThingKind
 
     /// <summary>A room of the Outpost.</summary>
     Room,
+
+    /// <summary>A product of the store.</summary>
+    Product,
 }
 
 /// <summary>Something the content files name by id or technical name.</summary>

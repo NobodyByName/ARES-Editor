@@ -59,7 +59,7 @@ public sealed class ContentNames
     /// <summary>What a quest or a project can give, by name: also experience.</summary>
     public IEnumerable<GameThing> QuestRewards => Book.Find("DA_Item_XP_Points") is { } experience ? Rewards.Prepend(experience) : Rewards;
 
-    /// <summary>What a Reward Pass can give, by name: items, cosmetics that are more than a part, emotes and unlocks.</summary>
+    /// <summary>What a Reward Pass and the store can give, by name: items, cosmetics that are more than a part, emotes and unlocks.</summary>
     public IReadOnlyList<GameThing> Rewards => _rewards ??=
     [
         .. Holdable.Concat(Book.Cosmetics.Where(cosmetic => cosmetic is { IsPart: false, Slot: not null })).Concat(Book.Emotes)
@@ -135,6 +135,11 @@ public sealed class ContentNames
         foreach ((string id, JsonNode? text) in _library.Find("project-texts.json")?.Root["en"] as JsonObject ?? [])
         {
             AddText(id, text, ThingKind.Project);
+        }
+
+        foreach (JsonObject product in StoreEdit.Products(_library.Find(StoreEdit.FileName)?.Root))
+        {
+            Add(JsonEdit.Id(product, "productId"), JsonEdit.Text(product, "name") ?? "Product", ThingKind.Product);
         }
 
         if (_library.Find("workshop-offers.json")?.Root is JsonArray sellers)

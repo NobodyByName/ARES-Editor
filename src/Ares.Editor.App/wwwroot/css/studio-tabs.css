@@ -244,7 +244,7 @@
 .goal-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .goal .group-card { margin-top: 10px; }
 
-/* Reward Passes, projects and the Outpost */
+/* Reward Passes, projects, the Outpost and the store */
 .tiles.roomy { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
 .tiles.roomy .field-tile.wide { grid-column: auto; }
 .search-bar h3 { margin: 0; }
@@ -274,3 +274,11 @@
 .words-field { display: grid; gap: 5px; }
 .words-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #15171c; color: var(--text); font: inherit; font-size: 13px; resize: vertical; }
 .language-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.store-tabs { margin-top: 18px; }
+.store-products td { vertical-align: top; }
+.store-products .number-field { flex-wrap: nowrap; }
+.store-products .bag + .bag { margin-top: 6px; }
+.store-products tr.off > td:not(:last-child) { opacity: .6; }
+.store-products td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.store-products .more-row td { width: auto; border-top: none; text-align: left; white-space: normal; }
+.store-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid var(--line); }

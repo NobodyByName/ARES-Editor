@@ -1309,6 +1309,27 @@
     ["","completionVideo","The video that plays once the step is finished."],
     ["","completionVideoSources","The video that plays once the step is finished."]
   ],
+  "store.json": [
+    ["","enabled","Off: closes the store. Players keep what they bought."],
+    ["","packsForCoins","Off: takes away every product with a currency of its own: the packs of Raider Tokens and the sets sold with them."],
+    ["","currency","The currency everything else costs, by its technical name."],
+    ["","products","What it sells."],
+    ["","views","Its pages."],
+    ["","productId","The product's id."],
+    ["","name","Its English name, only for the messages of ARES. The game shows the name of what it gives."],
+    ["","cost","Its price."],
+    ["","rewards","What it gives: item, a number from the item ids, amount when it is more than 1, and parts for what sits in it, such as the parts of an outfit. For a bundle, what it gives besides its products."],
+    ["","bundle","Optional. The products a bundle is made of."],
+    ["","currency","Optional. What the product costs instead of the store's currency, by its technical name. The products of a bundle cost the same currency as the bundle."],
+    ["","assetId","Optional. The game's name and picture of a bundle. The game finds them by it, so a new number has none."],
+    ["viewId","views.name","The page's English name, only for you."],
+    ["viewId","sections.sectionId","The section's id. Its title in store-texts.json stands under it."],
+    ["viewId","entries.entryId","The entry's id."],
+    ["viewId","entries.productId","The product it shows. A product without an entry isn't sold."],
+    ["viewId","entries.place","Where it stands in the section; the lowest comes first."],
+    ["viewId","entries.startAt","Optional. When it is sold there."],
+    ["viewId","endAt","Optional. When it is sold there."]
+  ],
   "outpost.json": [
     ["","project","The project a player finishes first. 0 lets everybody move in, but the game only asks for it after its own project."],
     ["","levelGroup","How the game finds the levels and counts the rooms. Keep them."],

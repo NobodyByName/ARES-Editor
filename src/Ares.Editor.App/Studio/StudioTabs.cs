@@ -51,6 +51,7 @@ public static class StudioTabs
         new("outpost", Progression, "🏕️", "Outpost", "Rooms, furniture and moving in", ["outpost.json", "outpost-offers.json"], typeof(OutpostTab)),
 
         new("traders", Economy, "🛒", "Traders", "What each trader sells, and for what", ["trader-offers.json"], typeof(TradersTab)),
+        new("store", Economy, "🛍️", "Store", "Products, bundles, prices and pages", ["store.json", "store-texts.json"], typeof(StoreTab)),
         new("envoys", Economy, "🎪", "Nomadic Envoy", "The offers of each week", ["envoy-offers.json"], typeof(EnvoysTab)),
         new("recipes", Economy, "🔨", "Workshop recipes", "What each station crafts", ["workshop-offers.json"], typeof(RecipesTab)),
         new("stations", Economy, "🏗️", "Workshop stations", "Stations, their levels and upgrade costs", ["workshop.json"], typeof(StationsTab)),

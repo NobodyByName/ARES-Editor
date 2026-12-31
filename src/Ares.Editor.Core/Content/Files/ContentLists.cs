@@ -80,6 +80,12 @@ public sealed class ContentLists
             $.passes[].pages            pageId
             $.passes[].pages[].entries  entryId
             """),
+        ["store.json"] = new("""
+            $.products                      productId
+            $.views                         viewId
+            $.views[].sections              sectionId
+            $.views[].sections[].entries    entryId
+            """),
         ["projects.json"] = new("""
             $.projects                                              id
             $.projects[].phases                                     id

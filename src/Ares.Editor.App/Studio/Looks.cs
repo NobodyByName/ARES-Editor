@@ -64,6 +64,8 @@ public static class Looks
                 return "🛋️";
             case ThingKind.Room:
                 return "🏠";
+            case ThingKind.Product:
+                return "🛍️";
             case ThingKind.Cosmetic:
                 return SlotIcon(thing.Slot);
             case ThingKind.Unknown:
