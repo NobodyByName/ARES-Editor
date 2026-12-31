@@ -31,12 +31,25 @@ public sealed class ContentLists
             $                   name
             $[].offers          offerId
             """),
+        ["outpost.json"] = new("""
+            $.levels            rooms
+            $.definitions       gameAssetId
+            """),
+        ["outpost-offers.json"] = new("""
+            $                   name
+            $[].offers          offerId
+            """),
+        ["skin-offers.json"] = new("""
+            $                   name
+            $[].offers          offerId
+            """),
         ["field-crafting.json"] = new("$.recipes offerId"),
         ["field-salvage.json"] = new("$.items offerId"),
         ["scrappy.json"] = new("""
             $.levels            gameAssetId
             $.levels[].finds    offerId
             $.foods             offerId
+            $.foods[].extras    gameAssetId
             """),
         ["item-recycling.json"] = new("$ gameAssetId"),
         ["item-repairs.json"] = new("$ gameAssetId"),
@@ -52,6 +65,37 @@ public sealed class ContentLists
             $                                           gameAssetId
             $[].questObjectiveNodes                     gameAssetId
             $[].questObjectiveNodes[].action.parameters name
+            """),
+        ["feats.json"] = new("""
+            $.feats                                                     gameAssetId
+            $.feats[].questObjectiveNodes                               gameAssetId
+            $.feats[].questObjectiveNodes[].action.parameters           name
+            $.milestones                                                gameAssetId
+            $.milestones[].questObjectiveNodes                          gameAssetId
+            $.milestones[].questObjectiveNodes[].action.parameters      name
+            """),
+        ["reward-passes.json"] = new("""
+            $.items                     gameAssetId
+            $.passes                    battlePassId
+            $.passes[].pages            pageId
+            $.passes[].pages[].entries  entryId
+            """),
+        ["projects.json"] = new("""
+            $.projects                                              id
+            $.projects[].phases                                     id
+            $.projects[].phases[].steps                             id
+            $.projects[].phases[].steps[].goals                     id
+            $.quests                                                gameAssetId
+            $.quests[].questObjectiveNodes                          gameAssetId
+            $.quests[].questObjectiveNodes[].action.parameters      name
+            """),
+        ["codex.json"] = new("""
+            $.categories                                                                                id
+            $.categories[].subCategories                                                                id
+            $.categories[].subCategories[].entries                                                      id
+            $.categories[].subCategories[].entries[].blocks                                             id
+            $.categories[].subCategories[].entries[].blocks[].textEntries                               id
+            $.categories[].subCategories[].entries[].blocks[].textEntries[].unlockObjective.parameters  name
             """),
         ["loot-contents.json"] = new("""
             $.tiers             name

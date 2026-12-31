@@ -15,7 +15,12 @@ public static class OfferEdit
     /// <summary>An id that no content file uses yet.</summary>
     /// <param name="library">The content files.</param>
     /// <returns>The id, positive.</returns>
-    public static long NewId(ContentLibrary library)
+    public static long NewId(ContentLibrary library) => NewIds(library)();
+
+    /// <summary>Ids that no content file uses yet, each only once. Looking through every file takes a while, so take many from one call.</summary>
+    /// <param name="library">The content files.</param>
+    /// <returns>Gives another id, positive, each time it is called.</returns>
+    public static Func<long> NewIds(ContentLibrary library)
     {
         ArgumentNullException.ThrowIfNull(library);
         HashSet<long> used = [];
@@ -24,13 +29,18 @@ public static class OfferEdit
             Collect(file.Root, used);
         }
 
-        long id;
-        do
+        return Next;
+
+        long Next()
         {
-            id = Random.Shared.Next(100_000_000, int.MaxValue);
+            long id;
+            do
+            {
+                id = Random.Shared.Next(100_000_000, int.MaxValue);
+            }
+            while (!used.Add(id));
+            return id;
         }
-        while (used.Contains(id));
-        return id;
     }
 
     /// <summary>

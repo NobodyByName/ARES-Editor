@@ -5,6 +5,20 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 
 ## Unreleased
 
+### Added
+
+- **Reward Passes:** when each pass is open, the points of its levels, and what they give to everybody and with the Premium
+  Pass. Add and remove levels; an outfit comes with its colours and parts.
+- **Projects:** their dates, texts in every language, steps, quests and rewards. Add steps, or start a new project from a
+  copy.
+- **Outpost:** what rooms, furniture and designs cost, what each room opens, and what stands in the first room.
+- Emotes, weapon skins, furniture and what players learn show by name, and the parts of an outfit by the outfit's name.
+
+### Fixed
+
+- Your changes to the files of the Reward Passes, projects, the Outpost, stencils, feats and the Codex are read entry by
+  entry, as ARES-Host does. Before, a file that changed one entry seemed to take out all others.
+
 ## 2026122801
 
 The first packaged release of ARES-Editor. Until now you had to build it yourself.

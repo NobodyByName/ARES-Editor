@@ -6,14 +6,7 @@
     int index = List.IndexOf(Entry);
 }
 <span class="list-tools">
-    @if (key is not null && shipped is null)
-    {
-        <span class="mine" title="You added this">✨ New</span>
-    }
-    else if (shipped is not null && !JsonNode.DeepEquals(shipped, Entry))
-    {
-        <button type="button" class="quiet mine" title="You changed this. Click to go back to the shipped version" @onclick="() => Scope.Edit(() => List[index] = shipped.DeepClone())">✎ Changed ↩</button>
-    }
+    <ChangeMark List="List" Entry="Entry" />
     @if (Movable && (key is null || shipped is null))
     {
         <button type="button" class="quiet" title="Move up" disabled="@(!MayStand(key, index - 1))" @onclick="() => Scope.Edit(() => JsonEdit.Move(List, index, -1))">↑</button>
@@ -23,7 +16,10 @@
     {
         <button type="button" class="quiet" title="Duplicate" @onclick="() => Duplicate(key)">⧉</button>
     }
-    <button type="button" class="quiet remove" title="Remove" @onclick="() => Scope.Edit(() => List.Remove(Entry))">🗑</button>
+    @if (Removable)
+    {
+        <button type="button" class="quiet remove" title="Remove" @onclick="() => Scope.Edit(Remove)">🗑</button>
+    }
 </span>
 
 @code {
@@ -45,6 +41,14 @@
     [Parameter]
     public bool Copyable { get; set; } = true;
 
+    /// <summary>Whether the entry can be removed.</summary>
+    [Parameter]
+    public bool Removable { get; set; } = true;
+
+    /// <summary>Removes the entry, in place of only taking it out of the list.</summary>
+    [Parameter]
+    public Action? Removing { get; set; }
+
     /// <summary>Changes a copy so it can stand next to the original (a new id).</summary>
     [Parameter]
     public Action<JsonObject>? Adapt { get; set; }
@@ -55,6 +59,18 @@
 
     // Whether an added entry can take a place: any in a plain list, only that of another added one in a list with a key.
     private bool MayStand(string? key, int index) => index >= 0 && index < List.Count && (key is null || Scope.File.ShippedOf(List[index]!) is null);
+
+    private void Remove()
+    {
+        if (Removing is null)
+        {
+            List.Remove(Entry);
+        }
+        else
+        {
+            Removing();
+        }
+    }
 
     private void Duplicate(string? key)
     {

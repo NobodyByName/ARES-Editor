@@ -58,6 +58,12 @@ public static class Looks
                 return "🔲";
             case ThingKind.Target:
                 return "📍";
+            case ThingKind.Project:
+                return "🏛️";
+            case ThingKind.Furniture:
+                return "🛋️";
+            case ThingKind.Room:
+                return "🏠";
             case ThingKind.Cosmetic:
                 return SlotIcon(thing.Slot);
             case ThingKind.Unknown:
@@ -93,6 +99,8 @@ public static class Looks
         "BackpackAttachment" => "📎",
         "RoosterOutfit" or "RoosterBody" => "🐓",
         "RaiderTool" => "⛏️",
+        "Emote" => "🕺",
+        "WeaponSkin" => "🎨",
         _ => "👕",
     };
 

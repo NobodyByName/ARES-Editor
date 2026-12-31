@@ -1,0 +1,172 @@
+@inherits TabBase
+@* The Outpost: what rooms, furniture and designs cost, what each room opens, and what a player moves in with. *@
+<Scoped Session="Session" FileName="@OutpostEdit.FileName" Context="outpost">
+    <nav class="tabs" aria-label="Parts of the Outpost">
+        @foreach (string part in Groups)
+        {
+            <button type="button" class="@(part == Shown ? "on" : null)" @key="part" @onclick="() => Open(part)">@Heading(part)</button>
+        }
+        <button type="button" class="@(Shown == MovingIn ? "on" : null)" @onclick="() => Open(MovingIn)">🚚 Moving in & levels</button>
+    </nav>
+    @if (Shown == MovingIn)
+    {
+        JsonObject root = (JsonObject)outpost.File.Root;
+        JsonArray levels = JsonEdit.List(root, "levels") ?? [];
+        long project = JsonEdit.Id(root, Project);
+        <div class="tiles">
+            <FieldTile Label="A player finishes first" Path="@([Project])" Wide="true">
+                <span class="field-control">
+                    <ThingPicker Things="JsonEdit.Objects(File(ProjectEdit.FileName)?.Root, ProjectList).Select(entry => Names.Of(JsonEdit.Id(entry, IdKey)))" Class="tile-button" OnPick="thing => outpost.Edit(() => JsonEdit.Set(root, Project, thing.Id))"><ItemTile Thing="@(project == 0 ? new GameThing(0, null, "Nothing", ThingKind.Unknown) : Names.Of(project))" /></ThingPicker>
+                    @if (project != 0)
+                    {
+                        <button type="button" class="quiet" title="Everybody can move in. The game only asks for it after its own project" @onclick="() => outpost.Edit(() => JsonEdit.Set(root, Project, 0))">✕ No project</button>
+                    }
+                </span>
+            </FieldTile>
+        </div>
+        <GroupCard Title="Levels" Icon="⬆️" Note="@($"{levels.Count}")" Wide="true" Help="Every room more reaches the next level. Its permit pays for another room, so without one nobody builds further.">
+            @for (int index = 0; index < levels.Count; index++)
+            {
+                JsonObject level = (JsonObject)levels[index]!;
+                <div class="ladder" @key="level">
+                    <span class="ladder-step">🏠 @Display.Count((int)(JsonEdit.Number(level, "rooms") ?? 0), "room")</span>
+                    <IdBag Owner="level" Name="rewards" Label="Add" Things="LevelRewards" />
+                    <span class="bar-gap"></span>
+                    <ListTools List="levels" Entry="level" Copyable="false" Removable="@(index == levels.Count - 1 && index > 0)" />
+                </div>
+            }
+            <button type="button" class="add-tile" @onclick="() => outpost.Edit(() => OutpostEdit.AddLevel(root))">＋ Level</button>
+        </GroupCard>
+        @if (OutpostEdit.FirstRoom(root) is not null)
+        {
+            IReadOnlyList<(int Slot, JsonObject Piece)> standing = OutpostEdit.Standing(root);
+            <GroupCard Title="What stands in the first room" Icon="🛋️" Note="@($"{standing.Count}")" Wide="true" Help="The game has a place for each piece in the room. A piece can only stand where its place takes it.">
+                <div class="bag">
+                    @foreach ((int slot, JsonObject piece) in standing)
+                    {
+                        <ItemTile @key="slot" Thing="Names.Of(JsonEdit.Id(piece, AssetId))">
+                            <ThingPicker Things="OutpostEdit.Fitting(root, slot).Select(Names.Of)" Class="tile-more" Title="Swap it for another piece that fits here" OnPick="thing => outpost.Edit(() => OutpostEdit.Swap(root, piece, thing.Id))">⇄</ThingPicker>
+                            <button type="button" class="tile-remove" title="Leave the place empty" aria-label="Remove" @onclick="() => outpost.Edit(() => OutpostEdit.TakeOut(root, piece))">✕</button>
+                        </ItemTile>
+                    }
+                    <ThingPicker Things="OutpostEdit.FittingAnywhere(root).Select(Names.Of).OrderBy(thing => thing.Name)" Label="Furniture" OnPick="thing => outpost.Edit(() => OutpostEdit.Place(root, thing.Id))" />
+                </div>
+            </GroupCard>
+        }
+        @if (OutpostEdit.MovingIn(root) is { } given)
+        {
+            <GroupCard Title="Learned when moving in" Icon="📘" Wide="true">
+                <div class="bag">
+                    @foreach (JsonObject unlock in given.OfType<JsonObject>().Where(entry => Names.Of(JsonEdit.Id(entry, AssetId)).Kind == ThingKind.Unlock))
+                    {
+                        <ItemTile @key="unlock" Thing="Names.Of(JsonEdit.Id(unlock, AssetId))"><button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => outpost.Edit(() => given.Remove(unlock))">✕</button></ItemTile>
+                    }
+                    <ThingPicker Things="LevelRewards" OnPick="thing => outpost.Edit(() => given.Add(Unlock(thing)))" Label="Add" />
+                </div>
+            </GroupCard>
+        }
+        <GroupCard Title="Behind the scenes" Icon="🧷" Folded="true" Wide="true" Help="How rooms, places and furniture are stored in accounts. The game has a scene for each room. Change it only if you know why.">
+            <JsonForm Node="root" Skip="@([Project, "levels", "definitions"])" />
+            @foreach (IGrouping<string, JsonObject> kind in JsonEdit.Objects(root, "definitions").GroupBy(definition => JsonEdit.Text(definition, "itemType") ?? string.Empty))
+            {
+                (string icon, string title) = KindOf(kind.Key);
+                <GroupCard @key="kind.Key" Title="@title" Icon="@icon" Note="@($"{kind.Count()}")" Folded="true" Wide="true">
+                    @foreach ((JsonObject definition, int index) in kind.Select((definition, index) => (definition, index)))
+                    {
+                        <SlotDefinition @key="definition" Definition="definition" Icon="@icon" Title="@(kind.Key == "OutpostSlot" ? $"Place {index + 1}" : null)" />
+                    }
+                </GroupCard>
+            }
+        </GroupCard>
+    }
+</Scoped>
+@if (Shown != MovingIn)
+{
+    <Scoped Session="Session" FileName="@OutpostEdit.OffersFileName" Context="scope">
+        @if (((JsonArray)scope.File.Root).OfType<JsonObject>().FirstOrDefault(entry => NameOf(entry) == Shown) is { } group && JsonEdit.List(group, "offers") is { } offers)
+        {
+            JsonObject[] found = [.. offers.OfType<JsonObject>().Where(offer => OfferSearch.Matches(Names, offer, _query))];
+            GameThing[] results = [.. MadeBy(offers)];
+            GameThing[] needs = [.. Used(offers, "requiredItems").Concat(Names.Rewards.Where(thing => thing.Kind == ThingKind.Unlock)).DistinctBy(thing => thing.Id)];
+            <SearchBar @bind-Query="_query" Placeholder="Search…">
+                <span class="count">@Display.Count(offers.Count, "offer")</span>
+                <ThingPicker Things="results" Class="primary" Label="New offer" OnPick="thing => scope.Edit(() => offers.Add(Another(offers, thing)))" />
+            </SearchBar>
+            <div class="trades" @key="Shown">
+                @foreach (JsonObject offer in found.Take(_limit))
+                {
+                    <RecipeCard @key="offer" Recipe="offer" List="offers" Name="@Title(offer)" Needs="needs" Costs="Names.Holdable.Concat(Used(offers, CostList).Where(thing => thing.Kind == ThingKind.Unlock))" Results="results" Dims="false" />
+                }
+            </div>
+            <MoreButton Total="found.Length" @bind-Limit="_limit" />
+        }
+    </Scoped>
+}
+
+@code {
+    private const string MovingIn = "moving-in";
+    private const string AssetId = "gameAssetId";
+    private const string Project = "project";
+    private const string ProjectList = "projects";
+    private const string IdKey = "id";
+    private const string CostList = "cost";
+    private const string Research = "Research Station";
+
+    private string? _shown;
+    private string _query = string.Empty;
+    private int _limit = MoreButton.Page;
+
+    private string[] Groups => [.. Entries(OutpostEdit.OffersFileName).Select(NameOf)];
+
+    private string Shown => _shown is not null && (_shown == MovingIn || Groups.Contains(_shown)) ? _shown : Groups.FirstOrDefault() ?? MovingIn;
+
+    // A level gives what learning a recipe does.
+    private IEnumerable<GameThing> LevelRewards => Entries("recipe-unlocks.json").Select(unlock => Names.Of(JsonEdit.Id(unlock, AssetId))).OrderBy(thing => thing.Name);
+
+    private static JsonObject Unlock(GameThing thing)
+    {
+        JsonObject reward = OfferEdit.NewReward();
+        JsonEdit.Set(reward, AssetId, thing.Id);
+        return reward;
+    }
+
+    private static string NameOf(JsonObject group) => JsonEdit.Text(group, "name") ?? "Offers";
+
+    private static string Heading(string group) => group switch
+    {
+        "Rooms" => "🏠 Rooms",
+        "Furniture" => "🛋️ Furniture",
+        "Furniture designs" => "📐 Learning designs",
+        _ when group.StartsWith(Research, StringComparison.Ordinal) => $"🔬 {group.Split(" (")[0]}",
+        _ => $"🛒 {group}",
+    };
+
+    private static (string Icon, string Title) KindOf(string type) => type switch
+    {
+        OutpostEdit.Room => ("🏠", "Rooms"),
+        OutpostEdit.Furniture => ("🛋️", "Furniture"),
+        "OutpostSlot" => ("🔲", "Places for furniture"),
+        _ => ("🧑", "Sellers"),
+    };
+
+    private void Open(string group) => (_shown, _query, _limit) = (group, string.Empty, MoreButton.Page);
+
+    // The titles of the file are technical; players see the name of what they get.
+    private string Title(JsonObject offer)
+    {
+        GameThing made = Names.Of(JsonEdit.Objects(offer, "rewards").Select(reward => JsonEdit.Id(reward, AssetId)).FirstOrDefault());
+        return made.Kind == ThingKind.Unknown ? JsonEdit.Text(offer, "title") ?? "Offer" : made.Name;
+    }
+
+    private IEnumerable<GameThing> Used(JsonArray offers, string list) => offers.SelectMany(offer => JsonEdit.Objects(offer, list)).Select(item => JsonEdit.Id(item, AssetId)).Distinct().Select(Names.Of);
+
+    private IEnumerable<GameThing> MadeBy(JsonArray offers) => Used(offers, "rewards").OrderBy(thing => thing.Name, StringComparer.OrdinalIgnoreCase);
+
+    // Another offer for a thing begins as the one there is, so that it asks for the same.
+    private JsonObject Another(JsonArray offers, GameThing thing)
+    {
+        JsonObject offer = (JsonObject)offers.OfType<JsonObject>().First(entry => JsonEdit.Objects(entry, "rewards").Any(reward => JsonEdit.Id(reward, AssetId) == thing.Id)).DeepClone();
+        JsonEdit.Set(offer, "offerId", OfferEdit.NewId(Session.Workspace!.Library));
+        return offer;
+    }
+}

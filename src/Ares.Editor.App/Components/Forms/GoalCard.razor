@@ -33,6 +33,22 @@
                                 <span class="inline-field">@Parameter(name) <Toggle Value="@(value == "true")" Label="@name" ValueChanged="@(on => Scope.Edit(() => JsonEdit.Set(parameter, Value, on ? "true" : "false")))" /></span>
                             }
                         }
+                        else if (name == EnemyKind)
+                        {
+                            <select aria-label="Whom it counts on" title="Whom it counts on" value="@value" @onchange="@(args => Scope.Edit(() => JsonEdit.Set(parameter, Value, args.Value as string ?? value)))">
+                                @foreach ((string enemy, string title) in s_enemies)
+                                {
+                                    <option value="@enemy">@title</option>
+                                }
+                            </select>
+                        }
+                        else if (s_numbers.Contains(name))
+                        {
+                            @if (_open)
+                            {
+                                <label class="inline-field">@Parameter(name) <JsonField Node="parameter" Name="value" Spec="@(new FieldSpec(name, FieldKind.Text))" /></label>
+                            }
+                        }
                         else if (long.TryParse(value, out long target))
                         {
                             <ThingPicker Things="@(name == "Item" ? Scope.Names.Book.Items : Scope.Names.Book.Targets)" Class="tile-button" Title="@Parameter(name)"
@@ -100,6 +116,12 @@ else
 @code {
     private const string Value = "value";
     private const string OneRound = "roundConstraint";
+    private const string EnemyKind = "EnemyTargetType";
+
+    private static readonly (string Value, string Title)[] s_enemies = [("1", "🤖 ARCs"), ("2", "🧍 Raiders"), ("3", "🤖🧍 ARCs and raiders")];
+
+    // Their values are numbers, not ids of things.
+    private static readonly string[] s_numbers = ["CameraMode", "SecondsLeftInRound"];
 
     private static readonly (string Value, string Title)[] s_kinds =
         [("SEQUENCE", "⬇️ One after the other"), ("ALL_OF", "✅ All of these"), ("ANY_OF", "🔀 Any of these"), ("ANY_OF_EXCLUSIVE", "☝️ The first one begun"), ("N_OF", "🔢 So many of these")];
@@ -150,7 +172,9 @@ else
         "Ping" => ("📢", "Ping"),
         "Damage" => ("🔫", "Damage"),
         "DestroyConstructablePart" => ("🧩", "Break a part"),
+        "DamageInstance" => ("🎯", "Hit"),
         "HealInstance" => ("🩹", "Heal"),
+        "Extract" => ("🚀", "Extract"),
         _ => ("🎯", Words.Of(type ?? "Goal")),
     };
 
@@ -162,6 +186,7 @@ else
         "ExtractionRequired" => "🚀 Must extract",
         "SquadMatePhotosCount" => "👥 Squad photos count",
         "POIVolume" => "📍 Place",
+        "SecondsLeftInRound" => "⏳ Seconds left in the raid",
         _ => Words.Of(name),
     };
 

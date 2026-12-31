@@ -1,0 +1,177 @@
+@* What a Reward Pass gives, as tiles. The colours and parts of an outfit stand folded behind it. *@
+@{
+    JsonArray list = JsonEdit.List(Owner, Name) ?? [];
+    ILookup<JsonObject, JsonObject> parts = Flat ? s_none : RewardEdit.PartsIn(Book, list);
+    HashSet<JsonObject> behind = [.. parts.SelectMany(group => group)];
+}
+<div class="bag">
+    @foreach (JsonObject entry in list.OfType<JsonObject>().Where(entry => !behind.Contains(entry)))
+    {
+        GameThing thing = Scope.Names.Of(JsonEdit.Id(entry, Item));
+        int inside = JsonEdit.Objects(entry, Parts).Count() + parts[entry].Count();
+        <span @key="entry" class="tile editable @Looks.RarityClass(thing.Rarity) @(thing.Kind == ThingKind.Unknown ? "unknown" : null) @(JsonEdit.Flag(entry, Hidden) ? "unlisted" : null)">
+            <ThingPicker Things="Source" Class="tile-swap" Title="@($"{thing.Name}\nClick to swap")" OnPick="picked => Swap(list, entry, picked)">
+                <span class="tile-icon">@Looks.Icon(thing)</span><span class="tile-name">@thing.Name</span>
+            </ThingPicker>
+            @if (thing.MaxStack > 1 || thing.Category == Currency || JsonEdit.Number(entry, "amount") > 1)
+            {
+                <span class="times">×</span>
+                <NumberInput Class="@(JsonEdit.Number(entry, "amount") >= 10000 ? "tile-input wide" : "tile-input")" Integer="true" Min="1" Label="Amount" Value="@(JsonEdit.Number(entry, "amount") ?? 1)" ValueChanged="amount => SetAmount(entry, amount)" />
+            }
+            @if (!Flat && inside > 0)
+            {
+                <button type="button" class="tile-more" title="Its colours and parts" aria-expanded="@(_unfolded == entry ? "true" : "false")" @onclick="() => _unfolded = _unfolded == entry ? null : entry">🎨 @inside @(_unfolded == entry ? "▾" : "▸")</button>
+            }
+            @if (Details)
+            {
+                <button type="button" class="tile-remove" title="@(JsonEdit.Flag(entry, Hidden) ? "Left out of the list in the menu. Click to list it" : "Listed in the menu. Click to leave it out")" aria-label="Listed in the menu" @onclick="() => SetHidden(entry, !JsonEdit.Flag(entry, Hidden))">@(JsonEdit.Flag(entry, Hidden) ? "🫥" : "👁️")</button>
+            }
+            <button type="button" class="tile-remove" aria-label="@($"Remove {thing.Name}")" title="Remove" @onclick="() => Remove(list, entry)">✕</button>
+        </span>
+    }
+    @if (Required && list.Count == 0)
+    {
+        <span class="missing">⚠️ Needs an item</span>
+    }
+    <ThingPicker Things="Source" Label="@Label" OnPick="thing => Add(list, thing)" />
+</div>
+@if (_unfolded is { } open && list.Contains(open))
+{
+    CosmeticParts known = Book.PartsOf(JsonEdit.Id(open, Item));
+    <div class="reward-parts">
+        <span class="field-label">🧍 Worn with at first</span>
+        <RewardBag Owner="open" Name="@Parts" Flat="true" Details="Details" Things="AllOf(known.First.Concat(known.Others))" Changed="NotifyAsync" />
+        @if (parts[open].Any() || known.Others.Count > 0)
+        {
+            <span class="field-label">🎨 Also given</span>
+            <div class="bag">
+                @foreach (JsonObject part in parts[open])
+                {
+                    <ItemTile @key="part" Thing="Scope.Names.Of(JsonEdit.Id(part, Item))">
+                        <button type="button" class="tile-remove" title="Remove" aria-label="Remove" @onclick="() => Remove(list, part)">✕</button>
+                    </ItemTile>
+                }
+                <ThingPicker Things="AllOf(known.First.Concat(known.Others).Except(parts[open].Select(part => JsonEdit.Id(part, Item))))" Label="Add" OnPick="thing => Add(list, thing)" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string Item = "item";
+    private const string Parts = "parts";
+    private const string Hidden = "hidden";
+    private const int Currency = 17;
+
+    private static readonly ILookup<JsonObject, JsonObject> s_none = Array.Empty<JsonObject>().ToLookup(entry => entry);
+
+    private JsonObject? _unfolded;
+
+    /// <summary>The object that holds the list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Owner { get; set; } = null!;
+
+    /// <summary>The list's member name; the list is made when it is missing.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>What to pick from; everything that can be given by default.</summary>
+    [Parameter]
+    public IEnumerable<GameThing>? Things { get; set; }
+
+    /// <summary>What the add button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add";
+
+    /// <summary>Whether the server refuses an empty list.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>Whether it is the list of what sits in an item, where every entry stands for itself.</summary>
+    [Parameter]
+    public bool Flat { get; set; }
+
+    /// <summary>Whether to say which entries the menu lists.</summary>
+    [Parameter]
+    public bool Details { get; set; }
+
+    /// <summary>Called after a change, before the file is marked as edited.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private NameBook Book => Scope.Names.Book;
+
+    private IEnumerable<GameThing> Source => Things ?? Scope.Names.Rewards;
+
+    private IEnumerable<GameThing> AllOf(IEnumerable<long> ids) => ids.Select(Scope.Names.Of);
+
+    private Task Add(JsonArray list, GameThing thing)
+    {
+        foreach (JsonObject entry in Flat ? [new JsonObject { [Item] = JsonEdit.New(thing.Id) }] : RewardEdit.Of(Book, thing.Id))
+        {
+            list.Add(entry);
+        }
+
+        if (list.Parent is null)
+        {
+            Owner[Name] = list;
+        }
+
+        return NotifyAsync();
+    }
+
+    private Task Swap(JsonArray list, JsonObject entry, GameThing thing)
+    {
+        if (Flat)
+        {
+            JsonEdit.Set(entry, Item, thing.Id);
+        }
+        else
+        {
+            RewardEdit.Swap(Book, list, entry, thing.Id);
+        }
+
+        return NotifyAsync();
+    }
+
+    private Task Remove(JsonArray list, JsonObject entry)
+    {
+        RewardEdit.Remove(Book, list, entry);
+        if (Flat && list.Count == 0)
+        {
+            Owner.Remove(Name);
+        }
+
+        return NotifyAsync();
+    }
+
+    private Task SetAmount(JsonObject entry, double? amount)
+    {
+        RewardEdit.SetAmount(entry, amount ?? 1);
+        return NotifyAsync();
+    }
+
+    private void SetHidden(JsonObject entry, bool hidden) => Scope.Edit(() =>
+    {
+        if (hidden)
+        {
+            JsonEdit.Set(entry, Hidden, true);
+        }
+        else
+        {
+            entry.Remove(Hidden);
+        }
+    });
+
+    private async Task NotifyAsync()
+    {
+        await Changed.InvokeAsync();
+        Scope.Edited();
+    }
+}

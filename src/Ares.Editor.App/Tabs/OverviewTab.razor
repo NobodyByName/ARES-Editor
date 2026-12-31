@@ -82,6 +82,11 @@ else
             yield return ("📜", Names.Of(JsonEdit.Id(quest, "gameAssetId")).Name, "Quests", "quests", $"{JsonEdit.Id(quest, "gameAssetId")}");
         }
 
+        foreach (JsonObject project in JsonEdit.Objects(File(ProjectEdit.FileName)?.Root, "projects").Where(project => Names.Of(JsonEdit.Id(project, "id")).Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            yield return ("🏛️", Names.Of(JsonEdit.Id(project, "id")).Name, "Projects", "projects", $"{JsonEdit.Id(project, "id")}");
+        }
+
         foreach (string key in (string[])["trader-offers.json", "item-repairs.json", "item-upgrades.json", "item-recycling.json"])
         {
             int count = Entries(key).Count(entry => OfferSearch.Matches(Names, entry, query));
@@ -95,6 +100,18 @@ else
         if (recipes > 0)
         {
             yield return ("🔨", $"{recipes}×", "in Workshop recipes", "recipes", null);
+        }
+
+        int outpost = Entries(OutpostEdit.OffersFileName).SelectMany(group => JsonEdit.Objects(group, "offers")).Count(offer => OfferSearch.Matches(Names, offer, query));
+        if (outpost > 0)
+        {
+            yield return ("🏕️", $"{outpost}×", "in Outpost", "outpost", null);
+        }
+
+        int levels = JsonEdit.Objects(File(RewardPassEdit.FileName)?.Root, "passes").SelectMany(RewardPassEdit.Entries).Count(entry => OfferSearch.Matches(Names, entry, query));
+        if (levels > 0)
+        {
+            yield return ("🎫", $"{levels}×", "in Reward Passes", "reward-passes", null);
         }
     }
 }

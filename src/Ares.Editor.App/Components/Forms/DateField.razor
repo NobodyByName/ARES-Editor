@@ -1,0 +1,55 @@
+@* A date in UTC. An end can also be none. *@
+@if (HasNone && Seconds >= UnixTime.NoEnd)
+{
+    <span class="date-field"><span>No end</span><button type="button" class="quiet" @onclick="() => Set(DateTimeOffset.UtcNow.AddMonths(1).ToUnixTimeSeconds())">📅 Set one</button></span>
+}
+else
+{
+    <span class="date-field">
+        <input type="datetime-local" class="text-input" value="@UnixTime.Show(Seconds)" aria-label="@Label" @onchange="args => Set(UnixTime.Read(args.Value as string))" /><span class="unit">UTC</span>
+        @if (HasNone)
+        {
+            <button type="button" class="quiet" title="Never ends" aria-label="No end" @onclick="() => Set(UnixTime.NoEnd)">∞</button>
+        }
+    </span>
+}
+@if (After is not null && Seconds <= JsonEdit.Number(Node, After))
+{
+    <span class="missing">⚠️ Has to be after the start</span>
+}
+
+@code {
+    /// <summary>The object the date is in.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Node { get; set; } = null!;
+
+    /// <summary>The date's member name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Accessible name.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>The member with the start, for an end; the server refuses an end before it.</summary>
+    [Parameter]
+    public string? After { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private bool HasNone => After is not null;
+
+    private double? Seconds => JsonEdit.Number(Node, Name);
+
+    private void Set(long? seconds)
+    {
+        if (seconds is { } set)
+        {
+            Scope.Edit(() => JsonEdit.Set(Node, Name, set));
+        }
+    }
+}

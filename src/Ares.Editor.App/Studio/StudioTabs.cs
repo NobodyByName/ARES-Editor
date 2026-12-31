@@ -9,6 +9,7 @@ public static class StudioTabs
     private const string Arcs = "ARCs";
     private const string World = "Raid world";
     private const string Raiders = "Raiders";
+    private const string Progression = "Progression";
     private const string Economy = "Economy";
     private const string Story = "Story";
 
@@ -44,6 +45,10 @@ public static class StudioTabs
         new("cosmetics", Raiders, "👕", "Starter cosmetics", "What new raiders own and wear", ["cosmetics-seed.json"], typeof(CosmeticsTab)),
         new("gadgets", Raiders, "🧰", "Gadgets & skills", "Mines, hooks, flares, carrying, augments",
             ["mines.json", "grappling-hook.json", "carrying.json", "downed-flare.json", "bull-rush.json", "augment-skills.json"], typeof(FilesTab)),
+
+        new("reward-passes", Progression, "🎫", "Reward Passes", "What each level takes and gives, and when a pass is open", ["reward-passes.json"], typeof(RewardPassesTab)),
+        new("projects", Progression, "🏛️", "Projects", "Steps, what they ask for, rewards and texts", ["projects.json", "project-texts.json"], typeof(ProjectsTab)),
+        new("outpost", Progression, "🏕️", "Outpost", "Rooms, furniture and moving in", ["outpost.json", "outpost-offers.json"], typeof(OutpostTab)),
 
         new("traders", Economy, "🛒", "Traders", "What each trader sells, and for what", ["trader-offers.json"], typeof(TradersTab)),
         new("envoys", Economy, "🎪", "Nomadic Envoy", "The offers of each week", ["envoy-offers.json"], typeof(EnvoysTab)),

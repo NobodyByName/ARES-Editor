@@ -243,3 +243,34 @@
 .goal-group { margin-top: 8px; padding: 4px 0 4px 14px; border-left: 3px solid #4a5160; }
 .goal-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .goal .group-card { margin-top: 10px; }
+
+/* Reward Passes, projects and the Outpost */
+.tiles.roomy { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.tiles.roomy .field-tile.wide { grid-column: auto; }
+.search-bar h3 { margin: 0; }
+.tiles + .search-bar, .group-card + .search-bar { margin-top: 22px; }
+.pass-levels td { vertical-align: top; }
+.pass-levels td:first-child, .pass-levels th:first-child { width: 58px; }
+.pass-levels td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.pass-levels .more-row td { border-top: none; text-align: left; white-space: normal; }
+.more-row .group-card + .group-card { margin-top: 10px; }
+.labelled + .group-card { margin-top: 12px; }
+.tile.unlisted { opacity: .6; }
+.tile-more { padding: 0 6px; border: none; border-radius: 6px; background: rgb(255 255 255 / 7%); font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.tile-more .tile-swap { font-size: inherit; }
+.tile-more:hover { background: rgb(255 255 255 / 15%); }
+.reward-parts { display: grid; gap: 6px; margin-top: 8px; padding: 10px 12px; border-left: 3px solid #4a5160; border-radius: 0 8px 8px 0; background: #1a1d22; }
+.date-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.date-field .text-input { width: auto; }
+.project-link { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 6px; padding: 8px 10px; border-color: transparent; background: none; text-align: left; }
+.project-link.on { background: var(--raised); border-color: var(--accent); }
+.project-link .hint { display: block; }
+.project-title { font-size: 20px; }
+.project-goal { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #262b34; }
+.project-goal > .trade-body { flex: 1; min-width: 0; }
+.project-goal .trade-side:first-child { flex-wrap: nowrap; }
+.project-goal + .group-card { margin: 6px 0 0 18px; }
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
+.words-field { display: grid; gap: 5px; }
+.words-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #15171c; color: var(--text); font: inherit; font-size: 13px; resize: vertical; }
+.language-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }

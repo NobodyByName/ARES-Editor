@@ -8,7 +8,7 @@ public static class Words
     private static readonly string[] s_prefixes =
     [
         "DA_Item_Salvage_Mat_", "DA_Item_Salvage_", "DA_Item_WeaponMod_", "DA_Item_", "DA_OI_", "DA_InteractQuest_LootArc_", "DA_InteractQuest_", "DA_QuestArea_POI_", "DA_QuestArea_",
-        "DA_CharacterSkill_", "DA_EnemyType_", "DA_Inventory_LF_", "DA_Inventory_", "DA_", "BP_Carryable_", "BP_SocketContainer_", "BP_", "StaticValueLootTable_", "EGT_StaticWorld_", "EGT_", "Online.RoundConfiguration.",
+        "DA_CharacterSkill_", "DA_Emote_", "DA_EnemyType_", "DA_Inventory_LF_", "DA_Inventory_", "DA_", "BP_Carryable_", "BP_SocketContainer_", "BP_", "StaticValueLootTable_", "EGT_StaticWorld_", "EGT_", "Online.RoundConfiguration.",
     ];
 
     /// <summary>A technical name in words: <c>DA_Item_BasicCamera</c> is <c>Basic Camera</c>.</summary>
