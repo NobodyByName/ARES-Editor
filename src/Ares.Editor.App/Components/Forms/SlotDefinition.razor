@@ -13,7 +13,7 @@
                 @(game is null ? "The game doesn't say how many slots this container has, so ARES-Host refuses it."
                     : $"{Display.Count((int)game, "slot")}. The game sets this number and shows the container empty with any other.")
             </p>
-            @if (game is { } own && own != slots)
+            @if (game is { } own && !own.Equals(slots))
             {
                 <button type="button" class="quiet" @onclick="() => Scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, own))">↺ Back to @own (now @slots)</button>
             }

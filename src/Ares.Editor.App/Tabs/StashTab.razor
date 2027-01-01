@@ -23,7 +23,7 @@
                         <span class="ladder-step">@(index + 1)</span>
                         <span class="stair-size" title="The game knows how many slots this container has. With any other number it shows the stash empty.">
                             @slots <span class="unit">slots</span>
-                            @if (StashEdit.GameSlots(size, shipped) is { } game && game != slots)
+                            @if (StashEdit.GameSlots(size, shipped) is { } game && !game.Equals(slots))
                             {
                                 <button type="button" class="quiet" @onclick="() => scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, game))">↺ Back to @game</button>
                             }
