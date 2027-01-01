@@ -31,7 +31,7 @@
 - **Spawn points from above:** drag ARC spawners around the map, with the roofs on or cut open.
 - **Paint the timetable:** pick a map condition and click the hours it should run.
 - **Trades, recipes and quests as cards:** what it costs on the left, what you get on the right.
-- **Less typing:** fill in the experience levels from a curve, or add a bigger stash size with one click.
+- **Less typing:** fill in the experience levels from a curve.
 - **Your files stay yours:** only what you changed is saved, into the server's `my-changes/` folder. The shipped
   content is never touched, so server updates don't undo your work.
 

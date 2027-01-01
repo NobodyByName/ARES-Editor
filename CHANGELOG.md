@@ -5,6 +5,14 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 
 ## Unreleased
 
+### Fixed
+
+- **Slot counts of the stash and the loadout can't be changed any more.** The game knows how many slots each container has
+  and shows a stash with any other number empty. Nothing was deleted: press "Back to" in the Stash tab, save and restart
+  ARES-Host, and the items show again.
+- "Bigger size" only offers containers whose real size is known. The normal stash already uses all of them. If you added
+  one to it before, remove it with 🗑: ARES-Host refuses it now, and accounts that bought it get the largest size left.
+
 ## 2026122801
 
 The first packaged release of ARES-Editor. Until now you had to build it yourself.
