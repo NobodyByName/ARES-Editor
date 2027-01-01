@@ -346,6 +346,12 @@ public static partial class FieldDescriber
             return Time().IsMatch(name) ? number with { Unit = "s" } : number;
         }
 
+        // The loot contents give the durability in percent, not as a share.
+        if (file == "loot-contents.json" && name == "durability")
+        {
+            return number with { Unit = "%" };
+        }
+
         return null;
     }
 

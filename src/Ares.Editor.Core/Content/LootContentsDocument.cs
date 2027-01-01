@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ares.Editor.Core.Content.Files;
 
@@ -310,19 +311,32 @@ public sealed class LootExtraStack : JsonObjectView
 
 /// <summary>
 /// An entry of a type pool, a loose item pool or the extra stack (ARES-Server <c>LootTypeEntryDocument</c>): items chosen by
-/// drop tag, or one item by technical name, and how each stack of them looks.
+/// drop tag, or one item by technical name, and how each stack of them looks. A loose item pool's entry has neither
+/// <c>durability</c> nor <c>ammo</c>.
 /// </summary>
 public sealed class LootTypeEntry : LootMatch
 {
-    private static readonly string[] s_order = ["dropTag", "item", "amount", "weight", "excludedDropTags"];
+    /// <summary>The highest durability, in percent.</summary>
+    public const int FullDurability = 100;
 
-    internal LootTypeEntry(JsonObject node)
+    private static readonly string[] s_order = ["dropTag", "item", "amount", "weight", "excludedDropTags", "durability", "ammo"];
+
+    private readonly bool _loose;
+
+    internal LootTypeEntry(JsonObject node, bool loose = false)
         : base(node, s_order)
     {
+        _loose = loose;
         Expect("dropTag", JsonMember.String, required: Item is null);
         Expect("weight", JsonMember.Number, required: false);
         Expect("excludedDropTags", JsonMember.Strings, required: false);
         Amount = RequiredObject("amount", amount => new LootCount(amount));
+        Durability = OptionalObject("durability", durability => new LootCount(durability));
+        Ammo = OptionalObject("ammo", ammo => new LootCount(ammo));
+        if (Problem(Durability, Ammo) is { } problem)
+        {
+            throw new JsonException($"{Node.GetPath()}: {problem}");
+        }
     }
 
     /// <summary>Items per stack.</summary>
@@ -342,6 +356,50 @@ public sealed class LootTypeEntry : LootMatch
         set => SetStrings("excludedDropTags", value, required: false);
     }
 
+    /// <summary>Durability of each stack in percent, or null for full durability.</summary>
+    public LootCount? Durability { get; private set; }
+
+    /// <summary>Rounds of its ammunition a weapon brings in a slot of their own, or null for none.</summary>
+    public LootCount? Ammo { get; private set; }
+
+    /// <summary>Sets the durability, adding the member when needed.</summary>
+    /// <param name="min">Lowest percent, at least 1.</param>
+    /// <param name="max">Highest percent, at most <see cref="FullDurability"/>.</param>
+    /// <returns>The range.</returns>
+    /// <exception cref="ArgumentException">The server would refuse it.</exception>
+    public LootCount SetDurability(int min, int max)
+    {
+        RequireValid(LootCount.Create(min, max), null);
+        Durability = LootList.SetCount(this, "durability", Durability, min, max);
+        return Durability;
+    }
+
+    /// <summary>Removes the durability, so stacks have full durability.</summary>
+    public void RemoveDurability()
+    {
+        RemoveMember("durability");
+        Durability = null;
+    }
+
+    /// <summary>Sets the rounds a weapon brings, adding the member when needed.</summary>
+    /// <param name="min">Fewest rounds, at least 1.</param>
+    /// <param name="max">Most rounds.</param>
+    /// <returns>The range.</returns>
+    /// <exception cref="ArgumentException">The server would refuse it.</exception>
+    public LootCount SetAmmo(int min, int max)
+    {
+        RequireValid(null, LootCount.Create(min, max));
+        Ammo = LootList.SetCount(this, "ammo", Ammo, min, max);
+        return Ammo;
+    }
+
+    /// <summary>Removes the rounds, so weapons bring none.</summary>
+    public void RemoveAmmo()
+    {
+        RemoveMember("ammo");
+        Ammo = null;
+    }
+
     /// <summary>Gives an entry that has a drop tag another one.</summary>
     /// <param name="dropTag">The drop tag.</param>
     public void SetDropTag(string dropTag)
@@ -354,6 +412,30 @@ public sealed class LootTypeEntry : LootMatch
     {
         ArgumentNullException.ThrowIfNull(dropTag);
         return new LootTypeEntry(new JsonObject { ["dropTag"] = dropTag, ["amount"] = LootCount.Create(min, max).Node, ["weight"] = JsonNumbers.Create(1) });
+    }
+
+    private void RequireValid(LootCount? durability, LootCount? ammo)
+    {
+        if (Problem(durability, ammo) is { } problem)
+        {
+            throw new ArgumentException(problem);
+        }
+    }
+
+    // What ARES-Server refuses in the two members (LootSettingsContent).
+    private string? Problem(LootCount? durability, LootCount? ammo)
+    {
+        if (_loose && (durability is not null || ammo is not null))
+        {
+            return "a loose item pool cannot set durability or ammo";
+        }
+
+        if (durability is not null && (durability.Min < 1 || durability.Max < durability.Min || durability.Max > FullDurability))
+        {
+            return "durability must have 1 <= min <= max <= 100";
+        }
+
+        return ammo is not null && (ammo.Min < 1 || ammo.Max < ammo.Min) ? "ammo must have 1 <= min <= max" : null;
     }
 }
 

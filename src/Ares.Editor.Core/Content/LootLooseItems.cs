@@ -39,7 +39,7 @@ public sealed class LootLoosePool : JsonObjectView
         Expect("name", JsonMember.String, required: true);
         Expect("tags", JsonMember.Strings, required: true);
         Expect("tableWeight", JsonMember.Number, required: false);
-        Entries = RequiredList("entries", entry => new LootTypeEntry(entry));
+        Entries = RequiredList("entries", entry => new LootTypeEntry(entry, loose: true));
     }
 
     /// <summary>Name of the pool, as the server's logs show it.</summary>

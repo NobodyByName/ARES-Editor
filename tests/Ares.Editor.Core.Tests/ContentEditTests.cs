@@ -227,6 +227,80 @@ public sealed class ContentEditTests : IDisposable
         Assert.Contains("\"name\": \"Rare\",\n      \"dropTag\": \"Item.Drop.Rare\",\n      \"weight\": 2,", contents.ToJson(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_loot_entry_keeps_and_edits_its_durability_and_ammo()
+    {
+        const string Kept = """{"dropTag": "Item.Drop.Weapon", "amount": {"min": 1, "max": 1}, "weight": 3, "excludedDropTags": ["Item.Drop.Tier.Low"], "durability": {"min": 60, "max": 100}, "ammo": {"min": 10, "max": 30}}""";
+        LootContentsDocument contents = LootContentsDocument.Load(_folder.Write(LootContentsDocument.FileName, WithEntries(typePool: Kept)));
+        LootTypeEntry kept = Assert.Single(contents.TypePools[0].Entries);
+        Assert.Equal((60, 100, 10, 30), (kept.Durability!.Min, kept.Durability.Max, kept.Ammo!.Min, kept.Ammo.Max));
+        Assert.Contains(Kept.Replace(" ", string.Empty, StringComparison.Ordinal), Compact(contents), StringComparison.Ordinal);
+
+        LootTypeEntry added = contents.ExtraStack.AddEntry("Item.Drop.Weapon", 1, 1);
+        Assert.Null(added.Durability);
+        Assert.Null(added.Ammo);
+        LootCount ammo = added.SetAmmo(5, 6);
+        Assert.Same(ammo, added.SetAmmo(1, 9));
+        added.SetDurability(20, 60);
+        added.ExcludedDropTags = ["Item.Drop.Tier.High"];
+        Assert.Contains("""excludedDropTags":["Item.Drop.Tier.High"],"durability":{"min":20,"max":60},"ammo":{"min":1,"max":9}}""", Compact(contents), StringComparison.Ordinal);
+
+        kept.RemoveDurability();
+        kept.RemoveAmmo();
+        Assert.Null(kept.Durability);
+        Assert.Null(kept.Ammo);
+        Assert.Contains("""excludedDropTags":["Item.Drop.Tier.Low"]}""", Compact(contents), StringComparison.Ordinal);
+
+        Assert.Throws<ArgumentException>(() => added.SetDurability(50, 101));
+        Assert.Throws<ArgumentException>(() => added.SetDurability(0, 50));
+        Assert.Throws<ArgumentException>(() => added.SetAmmo(3, 2));
+        Assert.Equal((20, 9), (added.Durability!.Min, added.Ammo!.Max));
+    }
+
+    [Theory]
+    [InlineData("""{"min": 60, "max": 101}""", "null", "durability must have 1 <= min <= max <= 100")]
+    [InlineData("""{"min": 0, "max": 60}""", "null", "durability must have 1 <= min <= max <= 100")]
+    [InlineData("""{"min": 61, "max": 60}""", "null", "durability must have 1 <= min <= max <= 100")]
+    [InlineData("null", """{"min": 0, "max": 30}""", "ammo must have 1 <= min <= max")]
+    [InlineData("null", """{"min": 31, "max": 30}""", "ammo must have 1 <= min <= max")]
+    [InlineData("60", "null", "durability: expected an object")]
+    [InlineData("null", """{"min": 1}""", "max is required")]
+    public void A_loot_entry_the_server_refuses_is_refused(string durability, string ammo, string problem)
+    {
+        string entry = $$"""{"dropTag": "Item.Drop.Weapon", "amount": {"min": 1, "max": 1}, "durability": {{durability}}, "ammo": {{ammo}} }""";
+        foreach (string json in (string[])[WithEntries(typePool: entry), WithEntries(extraStack: entry), WithEntries(profile: entry)])
+        {
+            string path = _folder.Write(LootContentsDocument.FileName, json);
+
+            EditorDataException error = Assert.Throws<EditorDataException>(() => LootContentsDocument.Load(path));
+            Assert.Contains(problem, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("durability")]
+    [InlineData("ammo")]
+    public void A_loose_item_pool_cannot_set_durability_or_ammo(string member)
+    {
+        string entry = $$"""{"dropTag": "Item.Drop.Weapon", "amount": {"min": 1, "max": 1}, "{{member}}": {"min": 10, "max": 30} }""";
+        string path = _folder.Write(LootContentsDocument.FileName, WithEntries(loose: entry));
+
+        EditorDataException error = Assert.Throws<EditorDataException>(() => LootContentsDocument.Load(path));
+        Assert.Contains("$.looseItems.pools[0].entries[0]: a loose item pool cannot set durability or ammo", error.Message, StringComparison.Ordinal);
+    }
+
+    private static string WithEntries(string typePool = "", string extraStack = "", string profile = "", string loose = "") => $$"""
+        {
+          "excludedDropTags": [], "tiers": [], "targetStacks": [], "tablePools": [],
+          "extraStack": {"chance": 0.1, "entries": [{{extraStack}}]},
+          "typePools": [{"name": "Weapons", "stacks": {"min": 1, "max": 3}, "entries": [{{typePool}}]}],
+          "profiles": [{"name": "Bonus", "tag": "Socket.LootContainer.Raider", "extraStack": {"entries": [{{profile}}]} }],
+          "looseItems": {"tables": [], "amount": {"min": 1, "max": 1}, "pools": [{"name": "Sofas", "tags": ["Socket.Loot.Sofa"], "entries": [{{loose}}]}]}
+        }
+        """;
+
+    private static string Compact(LootContentsDocument contents) => string.Concat(contents.ToJson().Where(character => !char.IsWhiteSpace(character)));
+
     [Theory]
     [InlineData("""{"rules":[{"tags":"Socket.A"}]}""", "$.rules[0].tags: expected a list of strings")]
     [InlineData("""{"rules":[{"loot":{"items":[{"weight":1}]}}]}""", "$.rules[0].loot.items[0]: item is required")]

@@ -260,11 +260,13 @@ public sealed class ContentLibraryTests : IDisposable
         FieldSpec range = FieldDescriber.Describe("arcs/wasp.json", ["awareness", "hearing", "nearMissRadius"], JsonValue.Create(1000));
         FieldSpec share = FieldDescriber.Describe("player-damage.json", ["hitZones", "headTop"], JsonValue.Create(0.13));
         FieldSpec force = FieldDescriber.Describe("bull-rush.json", ["raider", "full"], JsonValue.Create("medium"));
+        FieldSpec durability = FieldDescriber.Describe("loot-contents.json", ["profiles", "extraStack", "entries", "durability"], JsonValue.Create(60));
 
         Assert.Equal(("m", 0.01m), (range.Unit, range.Scale));
         Assert.Contains("bullet passing this close", range.Help, StringComparison.Ordinal);
         Assert.Equal(FieldKind.Percent, share.Kind);
         Assert.Equal(FieldKind.Choice, force.Kind);
+        Assert.Equal(("%", 1m), (durability.Unit, durability.Scale));
     }
 
     [Theory]
