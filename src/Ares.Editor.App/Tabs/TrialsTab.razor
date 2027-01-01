@@ -1,0 +1,371 @@
+@inherits TabBase
+@* The Trials: what each week asks for, the ranks of each season, and what stars give. *@
+<Scoped Session="Session" FileName="@TrialEdit.FileName" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        IReadOnlyList<JsonObject> seasons = TrialEdit.Seasons(root);
+        (JsonObject Week, long Later)? current = TrialEdit.Current(root, DateTimeOffset.UtcNow);
+        JsonObject? season = seasons.FirstOrDefault(entry => IdOf(entry) == _season) ?? seasons.FirstOrDefault(entry => entry == SeasonOf(current?.Week)) ?? seasons.FirstOrDefault();
+        ContentFile? texts = File(TrialEdit.TextsFileName);
+        string language = JsonEdit.Group(texts?.Root, _language) is null ? TextEdit.English : _language;
+    }
+    <div class="tiles">
+        <FieldTile Label="Trials" Path="@(["enabled"])"><JsonField Node="root" Name="enabled" Spec="@(new FieldSpec("Trials", FieldKind.Toggle))" /></FieldTile>
+        @foreach ((string member, string label, string unit, int least) in s_numbers)
+        {
+            <FieldTile @key="member" Label="@label" Path="@([member])"><span class="number-field"><NumberInput Class="tile-input" Integer="true" Min="least" Label="@label" Value="JsonEdit.Number(root, member)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(root, member, value ?? least))" /><span class="unit">@unit</span></span></FieldTile>
+        }
+    </div>
+    <nav class="tabs store-tabs" aria-label="Parts of the Trials">
+        @foreach ((string key, string title) in s_parts)
+        {
+            <button type="button" class="@(_part == key ? "on" : null)" @key="key" @onclick="() => _part = key">@title</button>
+        }
+    </nav>
+    @if (_part == Stars)
+    {
+        JsonObject lists = JsonEdit.Group(root, TrialEdit.Rewards) ?? [];
+        @foreach ((string name, JsonArray lots) in lists.Where(list => list.Value is JsonArray).Select(list => (list.Key, (JsonArray)list.Value!)).ToArray())
+        {
+            int uses = TrialEdit.UsesOf(root, name);
+            double total = Math.Max(1e-9, lots.Sum(lot => JsonEdit.Number(lot, Weight) ?? 0));
+            <GroupCard @key="name" Title="@Words.OfMember(name)" Icon="🎁" Note="@($"{lots.Count}")" Wide="true" Help="@FieldGuide.Find(scope.File.Name, [TrialEdit.Rewards])">
+                <Actions>
+                    <span class="hint">@(uses == 0 ? "No Trial uses it" : $"For {Display.Count(uses, "Trial")}")</span>
+                    <button type="button" class="quiet" title="Duplicate, to give other Trials something else" @onclick="() => scope.Edit(() => lists[FreeName(lists, name)] = lots.DeepClone())">⧉</button>
+                    <button type="button" class="quiet remove" title="@(uses == 0 ? "Remove" : "Trials still draw from it")" aria-label="Remove" disabled="@(uses > 0)" @onclick="() => scope.Edit(() => lists.Remove(name))">🗑</button>
+                </Actions>
+                <ChildContent>
+                    <div class="trial-lots">
+                        @foreach (JsonObject lot in lots.OfType<JsonObject>())
+                        {
+                            double weight = JsonEdit.Number(lot, Weight) ?? 0;
+                            <div class="drop" @key="lot">
+                                <ThingPicker Things="Names.Holdable" Class="tile-button" Title="Swap" OnPick="thing => scope.Edit(() => JsonEdit.Set(lot, Item, thing.Id))"><ItemTile Thing="Names.Of(JsonEdit.Id(lot, Item))" /></ThingPicker>
+                                <span class="drop-amount"><span class="times">×</span><NumberInput Class="tile-input small" Integer="true" Min="1" Label="Amount" Value="JsonEdit.Number(lot, Amount) ?? 1" ValueChanged="value => SetAmount(scope, lot, value ?? 1)" /></span>
+                                <span class="drop-share" title="How likely this one is against the others">
+                                    <span class="bar" style="--share:@Looks.Css(weight / total * 100)%"></span><span class="share-text">@Looks.Number(Math.Round(weight / total * 100, 1)) %</span>
+                                    <NumberInput Class="tile-input" Min="0.000001" Label="Weight" Title="Weight" Value="weight" ValueChanged="value => scope.Edit(() => JsonEdit.Set(lot, Weight, value ?? 1))" />
+                                </span>
+                                <button type="button" class="quiet remove" title="@(lots.Count > 1 ? "Remove" : "A star has to give something")" aria-label="Remove" disabled="@(lots.Count == 1)" @onclick="() => scope.Edit(() => lots.Remove(lot))">🗑</button>
+                            </div>
+                        }
+                    </div>
+                    <div class="labelled"><ThingPicker Things="Names.Holdable" Label="Item" OnPick="thing => scope.Edit(() => lots.Add(NewLot(lots, thing.Id)))" /></div>
+                </ChildContent>
+            </GroupCard>
+        }
+    }
+    else if (season is not null)
+    {
+        ILookup<long, JsonObject> trials = TrialEdit.ByWeek(root);
+        <div class="search-bar">
+            @if (_part == Weeks)
+            {
+                <input type="search" value="@_query" placeholder="🔎 Search all @trials.Sum(week => week.Count()) Trials…" spellcheck="false" aria-label="Search all Trials" @oninput="args => (_query, _limit) = (args.Value as string ?? string.Empty, MoreButton.Page)" />
+            }
+            @if (texts is not null)
+            {
+                <LanguageBar File="texts" Session="Session" Value="@language" ValueChanged="picked => _language = picked" />
+            }
+            <span class="bar-gap"></span>
+            @if (_part == Weeks && current is { } now)
+            {
+                <button type="button" title="@(now.Later > 0 ? "After the last season the weeks start over with the first" : null)" @onclick="() => Open(now.Week)">📌 This week: @DaysOf(now.Week, now.Later)</button>
+            }
+        </div>
+        @if (_part == Weeks && _query.Trim().Length > 0)
+        {
+            JsonObject[] found = [.. seasons.SelectMany(TrialEdit.Weeks).SelectMany(week => trials[IdOf(week)]).Where(trial => Matches(trial, texts, language))];
+            <p class="hint">@Display.Count(found.Length, "Trial")</p>
+            @foreach (JsonObject trial in found.Take(_limit))
+            {
+                JsonObject week = WeekOf(root, trial)!;
+                <TrialCard @key="IdOf(trial)" Trial="trial" Texts="texts" Language="@language" Note="@($"{NameOf(seasons, SeasonOf(week)!)} · {DaysOf(week)}{(week == current?.Week ? " · this week" : null)}")" Removable="@(trials[IdOf(week)].Count() > 1)" OnRemove="() => EditBoth(scope, edit => edit.Remove(trial))">
+                    <button type="button" class="quiet" title="Open its week" @onclick="() => Open(week)">📅</button>
+                </TrialCard>
+            }
+            <MoreButton Total="found.Length" @bind-Limit="_limit" />
+        }
+        else
+        {
+            <div class="steps" role="tablist">
+                @foreach (JsonObject entry in seasons)
+                {
+                    <button type="button" role="tab" class="step @(entry == season ? "on" : null)" @key="IdOf(entry)" @onclick="() => (_season, _week) = (IdOf(entry), 0)">
+                        <strong>@NameOf(seasons, entry)@(entry == SeasonOf(current?.Week) ? " 📌" : null)</strong><span class="hint">@DaysOf(entry)</span>
+                    </button>
+                }
+                @if (texts is not null)
+                {
+                    <button type="button" class="step" title="A copy of the last season after it, with its weeks, Trials and ranks" @onclick="() => EditBoth(scope, edit => (_season, _week) = (IdOf(edit.AddSeason()), 0))"><strong>＋ Season</strong><span class="hint">After the last</span></button>
+                }
+            </div>
+            @if (texts is not null && TrialEdit.WithoutWeek(root) is { Count: > 0 } lost)
+            {
+                <p><span class="missing">⚠️ @Display.Count(lost.Count, "Trial") of a week that is gone</span> <button type="button" @onclick="() => EditBoth(scope, edit => lost.ToList().ForEach(edit.Remove))">🗑 Remove</button></p>
+            }
+            @if (TrialEdit.Problem(root, season) is { } problem)
+            {
+                <p><span class="missing">⚠️ @problem</span></p>
+            }
+            @if (_part == Weeks)
+            {
+                @SeasonWeeks(scope, root, season, trials, current?.Week, texts, language)
+            }
+            else
+            {
+                @SeasonRanks(scope, root, season, texts, language)
+            }
+        }
+    }
+</Scoped>
+
+@code {
+    private const string Weeks = "weeks";
+    private const string Ranks = "ranks";
+    private const string Stars = "stars";
+    private const string Item = "item";
+    private const string Amount = "amount";
+    private const string Weight = "weight";
+    private const string Shares = "shares";
+    private const string Share = "share";
+    private const string Up = "up";
+
+    private static readonly (string Key, string Title)[] s_parts = [(Weeks, "📅 Weeks"), (Ranks, "🏆 Ranks"), (Stars, "🎁 What stars give")];
+
+    private static readonly (string Member, string Label, string Unit, int Least)[] s_numbers =
+        [("level", "Open at player level", string.Empty, 1), ("idleSteps", "A week without points costs", "ranks", 0), ("seasonSteps", "A new season begins", "ranks lower", 0)];
+
+    private string _part = Weeks;
+    private long _season;
+    private long _week;
+    private long _rank;
+    private string _query = string.Empty;
+    private string _language = TextEdit.English;
+    private int _limit = MoreButton.Page;
+
+    protected override void OnInitialized()
+    {
+        if (File(TrialEdit.FileName)?.Root is JsonObject root && long.TryParse(Navigator.Target, out long target)
+            && JsonEdit.Objects(root, TrialEdit.Trials).FirstOrDefault(entry => IdOf(entry) == target) is { } trial && WeekOf(root, trial) is { } week)
+        {
+            Open(week);
+        }
+    }
+
+    private RenderFragment SeasonWeeks(FormScope scope, JsonObject root, JsonObject season, ILookup<long, JsonObject> trials, JsonObject? current, ContentFile? texts, string language)
+    {
+        IReadOnlyList<JsonObject> weeks = TrialEdit.Weeks(season);
+        JsonObject? week = weeks.FirstOrDefault(entry => IdOf(entry) == _week) ?? weeks.FirstOrDefault(entry => entry == current) ?? weeks.FirstOrDefault();
+        bool last = season == TrialEdit.Seasons(root)[^1];
+        return @<div class="side-layout">
+            <nav class="side-list" aria-label="Weeks">
+                @foreach ((JsonObject entry, int index) in weeks.Select((entry, index) => (entry, index)))
+                {
+                    <button type="button" class="project-link @(entry == week ? "on" : null)" @key="IdOf(entry)" @onclick="() => _week = IdOf(entry)">
+                        <span class="ladder-step">@(index + 1)</span><span><strong>@DaysOf(entry)</strong><span class="hint">@(entry == current ? "📌 This week" : Display.Count(trials[IdOf(entry)].Count(), "Trial"))</span></span>
+                    </button>
+                }
+                @if (last && texts is not null)
+                {
+                    <button type="button" class="add-tile" title="One more week at the end, with a copy of the Trials of the last one. The season ends a week later" @onclick="() => EditBoth(scope, edit => _week = IdOf(edit.AddWeek()))">＋ Week</button>
+                }
+            </nav>
+            @if (week is not null)
+            {
+                JsonObject[] own = [.. trials[IdOf(week)]];
+                <article class="side-body" @key="IdOf(week)">
+                    <div class="search-bar">
+                        <h3>📅 @DaysOf(week) <span class="count">@own.Length</span></h3>
+                        <span class="bar-gap"></span>
+                        <ChangeMark List="(JsonArray)week.Parent!" Entry="week" />
+                        @if (texts is not null)
+                        {
+                            <ThingPicker Things="Others(root, _ => true)" Label="New Trial" Class="primary" Title="A copy of another Trial, to change as you like" OnPick="thing => EditBoth(scope, edit => edit.Copy(Find(root, thing.Id), week))" />
+                            <button type="button" class="danger" title="Removes this week and its Trials" disabled="@(weeks.Count == 1)" @onclick="() => EditBoth(scope, edit => edit.RemoveWeek(week))">🗑 Remove week</button>
+                        }
+                    </div>
+                    <div class="tiles roomy">
+                        <FieldTile Label="The week starts" Path="@(["seasons"])"><DateField Node="week" Name="@TrialEdit.StartAt" Label="The week starts" /></FieldTile>
+                        <FieldTile Label="The week ends" Path="@(["seasons"])"><DateField Node="week" Name="@TrialEdit.EndAt" After="@TrialEdit.StartAt" Endless="false" Label="The week ends" /></FieldTile>
+                    </div>
+                    @foreach (JsonObject trial in own)
+                    {
+                        <TrialCard @key="IdOf(trial)" Trial="trial" Texts="texts" Language="@language" Removable="own.Length > 1" OnRemove="() => EditBoth(scope, edit => edit.Remove(trial))">
+                            <ThingPicker Things="Others(root, other => WeekOf(root, other) != week)" Class="quiet" Title="Exchange it for a Trial of another week" OnPick="thing => scope.Edit(() => TrialEdit.Exchange(trial, Find(root, thing.Id)))">⇄</ThingPicker>
+                        </TrialCard>
+                    }
+                    <GroupCard Title="@($"Dates of {NameOf(TrialEdit.Seasons(root), season)}")" Icon="🗓️" Folded="true" Wide="true">
+                        <div class="tiles roomy">
+                            <FieldTile Label="The season starts" Path="@(["seasons"])"><DateField Node="season" Name="@TrialEdit.StartAt" Label="The season starts" /></FieldTile>
+                            <FieldTile Label="The season ends" Path="@(["seasons"])"><DateField Node="season" Name="@TrialEdit.EndAt" After="@TrialEdit.StartAt" Endless="false" Label="The season ends" /></FieldTile>
+                        </div>
+                        @if (texts is not null)
+                        {
+                            <button type="button" class="danger" title="Removes its weeks, Trials and ranks" disabled="@(TrialEdit.Seasons(root).Count == 1)" @onclick="() => EditBoth(scope, edit => edit.RemoveSeason(season))">🗑 Remove season</button>
+                        }
+                    </GroupCard>
+                </article>
+            }
+        </div>;
+    }
+
+    private RenderFragment SeasonRanks(FormScope scope, JsonObject root, JsonObject season, ContentFile? texts, string language)
+    {
+        IReadOnlyList<JsonObject> ranks = TrialEdit.RanksOf(root, season);
+        return @<table class="grid roomy pass-levels trial-ranks" @key="@($"{IdOf(season)} ranks")">
+            <thead><tr><th>Place</th><th>Rank</th><th title="@FieldGuide.Find(scope.File.Name, [TrialEdit.Ranks, Shares])">After each week, from the top of the table</th><th title="@FieldGuide.Find(scope.File.Name, [TrialEdit.Ranks, TrialEdit.Rewards])">At the end of the season</th><th></th></tr></thead>
+            <tbody>
+                @foreach (JsonObject rank in ranks)
+                {
+                    JsonArray shares = JsonEdit.List(rank, Shares) ?? [];
+                    double sum = TrialEdit.SharesOf(rank);
+                    string[] words = [TrialEdit.Ranks, TrialEdit.Key(rank)];
+                    <tr @key="IdOf(rank)">
+                        <td><span class="ladder-step">@((JsonEdit.Number(rank, "index") ?? 0) + 1)</span></td>
+                        <td><div class="rank-name">
+                            <input type="color" value="@JsonEdit.Text(rank, "color")" title="Its colour" aria-label="Colour" @onchange="@(args => scope.Edit(() => JsonEdit.Set(rank, "color", args.Value as string ?? "#ffffff")))" />
+                            @if (texts is not null)
+                            {
+                                <WordsField Session="Session" File="texts" Language="@language" Path="@([.. words, "title"])" Label="@(JsonEdit.Flag(rank, "topN") ? "🥇 Only the first players" : "Name")" Required="true" />
+                            }
+                        </div></td>
+                        <td>
+                            @foreach ((JsonObject share, int index) in shares.OfType<JsonObject>().Select((share, index) => (share, index)))
+                            {
+                                double up = JsonEdit.Number(share, Up) ?? 0;
+                                <div class="rank-share" @key="index">
+                                    <NumberInput Class="tile-input small" Min="0" Max="100" Label="Share of the players" Value="Units.Shown(JsonEdit.Number(share, Share), 100)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(share, Share, Units.Stored(value ?? 0, 100)))" /><span class="unit">%</span>
+                                    <span>@(up > 0 ? "⬆️" : up < 0 ? "⬇️" : "➡️")</span>
+                                    <NumberInput Class="tile-input small" Integer="true" Label="Ranks up" Title="Ranks up; below zero goes down" Value="up" ValueChanged="value => scope.Edit(() => JsonEdit.Set(share, Up, value ?? 0))" />
+                                    <button type="button" class="tile-remove" title="Remove" aria-label="Remove" disabled="@(shares.Count == 1)" @onclick="() => scope.Edit(() => shares.Remove(share))">✕</button>
+                                </div>
+                            }
+                            <button type="button" class="add-tile" @onclick="() => scope.Edit(() => shares.Add(new JsonObject { [Share] = JsonEdit.New(Math.Round(Math.Max(0, 1 - sum), 4)), [Up] = JsonEdit.New(0) }))">＋ Share</button>
+                            @if (sum is not 1)
+                            {
+                                <span class="missing">⚠️ @Looks.Number(Math.Round(sum * 100, 2)) % together, has to be 100</span>
+                            }
+                        </td>
+                        <td><RewardBag Owner="rank" Name="@TrialEdit.Rewards" /></td>
+                        <td><span class="list-tools">
+                            <ChangeMark List="(JsonArray)rank.Parent!" Entry="rank" Keep="index" />
+                            <button type="button" class="quiet" title="More" @onclick="() => _rank = _rank == IdOf(rank) ? 0 : IdOf(rank)">⚙️</button>
+                            @if (texts is not null)
+                            {
+                                <button type="button" class="quiet" title="A copy above it. The ranks above move up" @onclick="() => EditBoth(scope, edit => edit.AddRank(rank))">⧉</button>
+                                <button type="button" class="quiet remove" title="Remove. The ranks above move down" aria-label="Remove" disabled="@(ranks.Count == 1)" @onclick="() => EditBoth(scope, edit => edit.Remove(rank))">🗑</button>
+                            }
+                        </span></td>
+                    </tr>
+                    @if (_rank != IdOf(rank))
+                    {
+                        continue;
+                    }
+                    <tr @key="@($"{IdOf(rank)} more")" class="more-row"><td></td><td colspan="4">
+                        @if (texts is not null)
+                        {
+                            <div class="words"><WordsField Session="Session" File="texts" Language="@language" Path="@([.. words, "description"])" Label="Below the name" /></div>
+                        }
+                        <div class="tiles roomy">
+                            <FieldTile Label="Players of a table" Path="@([TrialEdit.Ranks, "size"])"><NumberInput Class="tile-input" Integer="true" Min="1" Label="Players of a table" Value="@JsonEdit.Number(rank, "size")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(rank, "size", value ?? 1)))" /></FieldTile>
+                            <FieldTile Label="Only for the first players of the rank below" Path="@([TrialEdit.Ranks, "topN"])"><Toggle Label="Only for the first players" Value="@JsonEdit.Flag(rank, "topN")" ValueChanged="on => SetFirst(scope, rank, on)" /></FieldTile>
+                        </div>
+                        <Internals Node="rank" Path="@([TrialEdit.Ranks])" Names="@(["id", "seasonId", "iconAssetId"])" />
+                    </td></tr>
+                }
+            </tbody>
+        </table>;
+    }
+
+    private static long IdOf(JsonObject node) => JsonEdit.Id(node, "id");
+
+    private static JsonObject? SeasonOf(JsonObject? week) => week?.Parent?.Parent as JsonObject;
+
+    private static JsonObject? WeekOf(JsonObject root, JsonObject trial) => TrialEdit.Seasons(root).SelectMany(TrialEdit.Weeks).FirstOrDefault(week => IdOf(week) == JsonEdit.Id(trial, "windowId"));
+
+    private static JsonObject Find(JsonObject root, long trial) => JsonEdit.Objects(root, TrialEdit.Trials).First(entry => IdOf(entry) == trial);
+
+    private static string DaysOf(JsonObject dated) => DaysOf(dated, 0);
+
+    private static string DaysOf(JsonObject dated, long later) => UnixTime.Days((JsonEdit.Number(dated, TrialEdit.StartAt) ?? 0) + later, (JsonEdit.Number(dated, TrialEdit.EndAt) ?? 0) + later);
+
+    private static string NameOf(IReadOnlyList<JsonObject> seasons, JsonObject season) => $"Season {seasons.TakeWhile(other => other != season).Count() + 1}";
+
+    private static string FreeName(JsonObject lists, string name)
+    {
+        int number = 2;
+        while (lists.ContainsKey($"{name}{number}"))
+        {
+            number++;
+        }
+
+        return $"{name}{number}";
+    }
+
+    // As likely as most of the others.
+    private static JsonObject NewLot(JsonArray lots, long item) => new()
+    {
+        [Item] = JsonEdit.New(item),
+        [Weight] = JsonEdit.New(lots.Select(lot => JsonEdit.Number(lot, Weight) ?? 1).GroupBy(weight => weight).MaxBy(weight => weight.Count())?.Key ?? 1),
+    };
+
+    private static void SetAmount(FormScope scope, JsonObject lot, double amount) => scope.Edit(() =>
+    {
+        if (amount > 1)
+        {
+            JsonEdit.Set(lot, Amount, amount);
+        }
+        else
+        {
+            lot.Remove(Amount);
+        }
+    });
+
+    private static void SetFirst(FormScope scope, JsonObject rank, bool on) => scope.Edit(() =>
+    {
+        if (on)
+        {
+            JsonEdit.Set(rank, "topN", true);
+        }
+        else
+        {
+            rank.Remove("topN");
+        }
+    });
+
+    private void Open(JsonObject week) => (_part, _query, _season, _week) = (Weeks, string.Empty, IdOf(SeasonOf(week)!), IdOf(week));
+
+    // The other Trials to pick from, by what they ask for and their week.
+    private IEnumerable<GameThing> Others(JsonObject root, Func<JsonObject, bool> fits)
+    {
+        Dictionary<long, string> weeks = TrialEdit.Seasons(root).SelectMany(TrialEdit.Weeks).ToDictionary(IdOf, DaysOf);
+        return JsonEdit.Objects(root, TrialEdit.Trials).Where(fits).Select(trial => new GameThing(IdOf(trial), null, $"{English(trial)} · {weeks.GetValueOrDefault(JsonEdit.Id(trial, "windowId"))}", ThingKind.Trial)).OrderBy(thing => thing.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private string English(JsonObject trial) => Text(File(TrialEdit.TextsFileName), TextEdit.English, trial) ?? GoalWords.Action(JsonEdit.Text(trial, "type")).Name;
+
+    private static string? Text(ContentFile? texts, string language, JsonObject trial) => TextEdit.Get(texts?.Root, language, [TrialEdit.Trials, TrialEdit.Key(trial), "description"]);
+
+    // By its words, what it is about, where and when.
+    private bool Matches(JsonObject trial, ContentFile? texts, string language)
+    {
+        string text = string.Join('\n', ((IEnumerable<string?>)
+        [
+            English(trial), Text(texts, language, trial), GoalWords.Action(JsonEdit.Text(trial, "type")).Name,
+            .. (JsonEdit.Group(trial, "parameters") ?? []).Select(parameter => long.TryParse(parameter.Value?.ToString(), out long id) && id is > 100_000 or < -100_000 ? Names.OfGoal(id).Name : null),
+            .. (JsonEdit.List(trial, "mapIds") ?? []).Select(map => Names.Of((long)(JsonEdit.Number(map) ?? 0)).Name),
+            trial.ContainsKey("mapCondition") ? Names.Of(JsonEdit.Id(trial, "mapCondition")).Name : null,
+        ]).OfType<string>());
+        return _query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+    }
+
+    // The Trials and their words change together.
+    private void EditBoth(FormScope scope, Action<TrialEdit> change)
+    {
+        change(new TrialEdit(Session.Workspace!.Library));
+        File(TrialEdit.TextsFileName)!.Touch();
+        scope.Edited();
+    }
+}

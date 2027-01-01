@@ -35,6 +35,33 @@ public enum ThingKind
 
     /// <summary>Something a quest goal asks for: an object, a place, an enemy.</summary>
     Target,
+
+    /// <summary>A project.</summary>
+    Project,
+
+    /// <summary>A piece of furniture for the Outpost.</summary>
+    Furniture,
+
+    /// <summary>A room of the Outpost.</summary>
+    Room,
+
+    /// <summary>A product of the store.</summary>
+    Product,
+
+    /// <summary>A kind of ARC.</summary>
+    Arc,
+
+    /// <summary>A map condition.</summary>
+    Condition,
+
+    /// <summary>ARCs, items or parts a goal names together, by a number.</summary>
+    Group,
+
+    /// <summary>A Trial.</summary>
+    Trial,
+
+    /// <summary>A Reward Pass itself, not an item that opens it.</summary>
+    Pass,
 }
 
 /// <summary>Something the content files name by id or technical name.</summary>
@@ -64,6 +91,18 @@ public sealed record GameThing(long Id, string? TechnicalName, string Name, Thin
     /// <summary>The slot a cosmetic goes in (<c>Outfit</c>, <c>Hair</c>…), or null.</summary>
     public string? Slot { get; init; }
 
+    /// <summary>Whether it is only a colour or part of another cosmetic, or a place for those.</summary>
+    public bool IsPart { get; init; }
+
     /// <summary>The name of its rarity, or an empty text for none.</summary>
     public string RarityName => s_rarityNames[Math.Clamp(Rarity, 0, s_rarityNames.Length - 1)];
+}
+
+/// <summary>The colours and parts that belong to a cosmetic, by id.</summary>
+/// <param name="First">Those it is worn with at first: one for each place it has for them.</param>
+/// <param name="Others">Those that can take their place.</param>
+public sealed record CosmeticParts(IReadOnlyList<long> First, IReadOnlyList<long> Others)
+{
+    /// <summary>The parts of something without any.</summary>
+    public static CosmeticParts None { get; } = new([], []);
 }

@@ -18,8 +18,17 @@ public sealed record Trader(long Id, string Name, string Icon, string Trade, str
 /// </summary>
 public sealed class ContentNames
 {
+    // Categories of things that are items to the game but that no player holds: the bare hands, the Raider Tool, stations and counters.
+    private const int MeleeCategory = 15;
+    private const int StationCategory = 16;
+    private const int CurrencyCategory = 17;
+    private const int CounterCategory = 19;
+    private const int UnarmedCategory = 20;
+
     private readonly ContentLibrary _library;
     private Dictionary<long, GameThing>? _content;
+    private IReadOnlyList<GameThing>? _holdable;
+    private IReadOnlyList<GameThing>? _rewards;
 
     /// <summary>Creates the names of a server.</summary>
     /// <param name="book">The names of its game data.</param>
@@ -44,8 +53,33 @@ public sealed class ContentNames
     /// <summary>The names of the game data.</summary>
     public NameBook Book { get; }
 
+    /// <summary>The items a player can hold, by name; the server refuses to give or ask for others.</summary>
+    public IReadOnlyList<GameThing> Holdable => _holdable ??= [.. HoldableOf(Currencies())];
+
+    /// <summary>What a quest or a project can give, by name: also experience.</summary>
+    public IEnumerable<GameThing> QuestRewards => Book.Find("DA_Item_XP_Points") is { } experience ? Rewards.Prepend(experience) : Rewards;
+
+    /// <summary>What a Reward Pass and the store can give, by name: items, cosmetics that are more than a part, emotes and unlocks.</summary>
+    public IReadOnlyList<GameThing> Rewards => _rewards ??=
+    [
+        .. Holdable.Concat(Book.Cosmetics.Where(cosmetic => cosmetic is { IsPart: false, Slot: not null })).Concat(Book.Emotes)
+            .Concat(UnlockIds().Select(Of).Where(thing => thing.Kind is ThingKind.Unlock or ThingKind.Cosmetic)).DistinctBy(thing => thing.Id).OrderBy(thing => thing.Name, StringComparer.OrdinalIgnoreCase),
+    ];
+
+    /// <summary>What a goal can be about, by name: groups of ARCs, single ones, objects and places.</summary>
+    public IEnumerable<GameThing> GoalTargets => QuestGroups.Enemies.Concat((_content ??= Read()).Values.Where(thing => thing.Kind == ThingKind.Arc).OrderBy(arc => arc.Name, StringComparer.OrdinalIgnoreCase)).Concat(Book.Targets);
+
+    /// <summary>What a goal can be done with: groups of items, and single ones.</summary>
+    public IEnumerable<GameThing> GoalItems => QuestGroups.Items.Concat(Book.Items);
+
+    /// <summary>What a goal names. A group that is not known keeps its number.</summary>
+    /// <param name="id">The number, or 0 for anything.</param>
+    /// <returns>The thing.</returns>
+    public GameThing OfGoal(long id) => id == 0 ? new GameThing(0, null, "Anything", ThingKind.Unknown)
+        : QuestGroups.Find(id) ?? (Of(id) is { Kind: not ThingKind.Unknown } known ? known : new GameThing(id, null, string.Create(CultureInfo.InvariantCulture, $"Group #{id}"), ThingKind.Group));
+
     /// <summary>Call after an edit: what the content names may have changed.</summary>
-    public void Refresh() => _content = null;
+    public void Refresh() => (_content, _holdable, _rewards) = (null, null, null);
 
     /// <summary>What an id stands for; something unknown gets its number as its name.</summary>
     /// <param name="id">The id.</param>
@@ -57,6 +91,36 @@ public sealed class ContentNames
     /// <param name="technicalName">The name.</param>
     /// <returns>The thing.</returns>
     public GameThing Of(string technicalName) => Book.Find(technicalName) ?? new GameThing(0, technicalName, Words.Of(technicalName), ThingKind.Unknown);
+
+    private IEnumerable<GameThing> HoldableOf(HashSet<string> currencies) => Book.Items.Where(item => item.Category switch
+    {
+        MeleeCategory or StationCategory or CounterCategory or UnarmedCategory => false,
+        CurrencyCategory => currencies.Contains(item.TechnicalName ?? string.Empty),
+        _ => true,
+    });
+
+    // The currencies the server keeps count of.
+    private HashSet<string> Currencies()
+    {
+        HashSet<string> known = [.. Book.MenuCurrencies];
+        foreach (string file in (string[])["workshop.json", "feats.json"])
+        {
+            known.UnionWith((JsonEdit.List(_library.Find(file)?.Root, "currencies") ?? []).Select(currency => currency?.ToString() ?? string.Empty));
+        }
+
+        if (_library.Find("reward-passes.json")?.Root is not { } passes)
+        {
+            return known;
+        }
+
+        known.Add(JsonEdit.Text(passes, "pointsFrom") ?? string.Empty);
+        known.UnionWith(JsonEdit.Objects(passes, "passes").Select(pass => JsonEdit.Text(pass, "points") ?? string.Empty));
+        return known;
+    }
+
+    // What an account owns once and in no container.
+    private IEnumerable<long> UnlockIds() => ((JsonNode?[])[_library.Find("recipe-unlocks.json")?.Root, _library.Find("unlock-items.json")?.Root, JsonEdit.List(_library.Find("reward-passes.json")?.Root, "items")])
+        .OfType<JsonArray>().SelectMany(list => list).Select(item => JsonEdit.Id(item, "gameAssetId")).Where(id => id != 0);
 
     private Dictionary<long, GameThing> Read()
     {
@@ -76,6 +140,18 @@ public sealed class ContentNames
                     AddText(goal, line, ThingKind.Goal);
                 }
             }
+        }
+
+        ReadOutpost(things);
+        ReadPasses(things);
+        foreach ((string id, JsonNode? text) in _library.Find("project-texts.json")?.Root["en"] as JsonObject ?? [])
+        {
+            AddText(id, text, ThingKind.Project);
+        }
+
+        foreach (JsonObject product in StoreEdit.Products(_library.Find(StoreEdit.FileName)?.Root))
+        {
+            Add(JsonEdit.Id(product, "productId"), JsonEdit.Text(product, "name") ?? "Product", ThingKind.Product);
         }
 
         if (_library.Find("workshop-offers.json")?.Root is JsonArray sellers)
@@ -110,6 +186,14 @@ public sealed class ContentNames
         }
 
         ReadSlots(things);
+        ReadArcs(things);
+
+        // What nothing asks for has no name of its own.
+        foreach (long id in UnlockIds())
+        {
+            Add(id, string.Create(CultureInfo.InvariantCulture, $"Unlock #{id}"), ThingKind.Unlock);
+        }
+
         return things;
 
         void Add(long id, string name, ThingKind kind)
@@ -134,6 +218,134 @@ public sealed class ContentNames
             foreach (JsonObject required in JsonEdit.Objects(offer, "requiredItems"))
             {
                 Add(JsonEdit.Id(required, "gameAssetId"), $"Recipe: {made}", ThingKind.Unlock);
+            }
+        }
+    }
+
+    // The game data has no names for the ARCs that goals count. The Codex does: its entry about one opens by damaging or destroying it.
+    private void ReadArcs(Dictionary<long, GameThing> things)
+    {
+        JsonObject? texts = _library.Find("codex-texts.json")?.Root["en"] as JsonObject;
+        foreach (JsonObject entry in JsonEdit.Objects(_library.Find("codex.json")?.Root, "categories").SelectMany(category => JsonEdit.Objects(category, "subCategories")).SelectMany(part => JsonEdit.Objects(part, "entries")))
+        {
+            if (JsonEdit.Text(JsonEdit.Group(texts, JsonEdit.Id(entry, "id").ToString(CultureInfo.InvariantCulture)), "title") is not { } name)
+            {
+                continue;
+            }
+
+            foreach (JsonObject goal in JsonEdit.Objects(entry, "blocks").SelectMany(block => JsonEdit.Objects(block, "textEntries")).Select(text => JsonEdit.Group(text, "unlockObjective")).OfType<JsonObject>()
+                .Where(goal => JsonEdit.Text(goal, "type") is "Damage" or "KillEnemy"))
+            {
+                string? target = JsonEdit.Objects(goal, "parameters").Where(parameter => JsonEdit.Text(parameter, "name") == "Target").Select(parameter => JsonEdit.Text(parameter, "value")).FirstOrDefault();
+                if (long.TryParse(target, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long arc) && arc != 0)
+                {
+                    things.TryAdd(arc, new GameThing(arc, null, name, ThingKind.Arc));
+                }
+            }
+        }
+    }
+
+    private void ReadPasses(Dictionary<long, GameThing> things)
+    {
+        foreach (JsonObject pass in JsonEdit.Objects(_library.Find("reward-passes.json")?.Root, "passes"))
+        {
+            string name = JsonEdit.Text(pass, "name") ?? "Reward Pass";
+            long itself = JsonEdit.Id(pass, "battlePassId");
+            things.TryAdd(itself, new GameThing(itself, null, name, ThingKind.Pass));
+            foreach ((string member, string shown) in ((string, string)[])[("freeItem", $"{name} Reward Pass"), ("premiumItem", $"Premium {name} Reward Pass")])
+            {
+                if (JsonEdit.Id(pass, member) is var id and not 0)
+                {
+                    things.TryAdd(id, new GameThing(id, null, shown, ThingKind.Unlock));
+                }
+            }
+        }
+    }
+
+    // Rooms and furniture have no name in the game data: furniture goes by its design, rooms by the offer that builds them.
+    private void ReadOutpost(Dictionary<long, GameThing> things)
+    {
+        if (_library.Find(OutpostEdit.FileName)?.Root is not { } outpost)
+        {
+            return;
+        }
+
+        ILookup<string?, long> pieces = JsonEdit.Objects(outpost, "definitions").ToLookup(definition => JsonEdit.Text(definition, "itemType"), definition => JsonEdit.Id(definition, "gameAssetId"));
+        HashSet<long> rooms = [.. pieces[OutpostEdit.Room]];
+        HashSet<long> furniture = [.. pieces[OutpostEdit.Furniture]];
+        JsonObject[] offers = [.. (_library.Find(OutpostEdit.OffersFileName)?.Root as JsonArray ?? []).SelectMany(group => JsonEdit.Objects(group, "offers"))];
+        Dictionary<long, string> designs = [];
+        foreach (JsonObject offer in offers)
+        {
+            // Two designs share a name, and the book says after a dot what sets each apart.
+            if (Book.Find(First(offer, "cost"))?.Name.Split(" · ")[0] is { } design && design.EndsWith(" Design", StringComparison.Ordinal))
+            {
+                designs.TryAdd(First(offer, "rewards"), design[..^" Design".Length]);
+            }
+        }
+
+        foreach (JsonObject offer in offers)
+        {
+            long made = First(offer, "rewards");
+            string title = JsonEdit.Text(offer, "title") ?? string.Empty;
+            if (furniture.Contains(made))
+            {
+                long needed = First(offer, "requiredItems");
+                string name = designs.GetValueOrDefault(needed) ?? Words.Of(Bare(title));
+                Add(made, name, ThingKind.Furniture);
+                Add(needed, $"Recipe: {name}", ThingKind.Unlock);
+            }
+            else if (rooms.Contains(made))
+            {
+                Add(made, Bare(title), ThingKind.Room);
+            }
+        }
+
+        foreach (long room in rooms)
+        {
+            Add(room, "First room", ThingKind.Room);
+        }
+
+        foreach (long piece in furniture)
+        {
+            Add(piece, string.Create(CultureInfo.InvariantCulture, $"Furniture #{piece}"), ThingKind.Furniture);
+        }
+
+        foreach (long seller in pieces["NPC"].Concat(pieces["OnlineItem"]))
+        {
+            Add(seller, "Outpost", ThingKind.Trader);
+        }
+
+        // Each level gives what the next room is paid with.
+        HashSet<long> paid = [.. offers.Where(offer => rooms.Contains(First(offer, "rewards"))).SelectMany(offer => JsonEdit.Objects(offer, "cost")).Select(item => JsonEdit.Id(item, "gameAssetId"))];
+        foreach (JsonObject level in JsonEdit.Objects(outpost, "levels"))
+        {
+            foreach (long permit in (JsonEdit.List(level, "rewards") ?? []).Select(id => (long)(JsonEdit.Number(id) ?? 0)).Where(paid.Contains))
+            {
+                Add(permit, string.Create(CultureInfo.InvariantCulture, $"Permit for room {(JsonEdit.Number(level, "rooms") ?? 0) + 1}"), ThingKind.Unlock);
+            }
+        }
+
+        foreach (JsonObject station in JsonEdit.Objects(_library.Find("workshop.json")?.Root, "definitions"))
+        {
+            foreach (JsonObject needed in JsonEdit.Objects(JsonEdit.Group(JsonEdit.Group(station, "upgrade"), "requirements"), "itemRequirements"))
+            {
+                Add(JsonEdit.Id(needed, "gameAssetId"), $"Upgrade: {(Book.Find(JsonEdit.Id(station, "gameAssetId"))?.Name ?? "Station").Split(" · ")[0]} {Words.Roman((int)(JsonEdit.Number(station, "qualityLevel") ?? 0) + 2)}", ThingKind.Unlock);
+            }
+        }
+
+        return;
+
+        static long First(JsonObject offer, string list) => JsonEdit.Objects(offer, list).Select(item => JsonEdit.Id(item, "gameAssetId")).FirstOrDefault();
+
+        // "Outpost Res_Armchair_01_A Craft" is the title of an offer nobody sees in the game.
+        static string Bare(string title) => title.Replace("Outpost ", string.Empty, StringComparison.Ordinal).Replace(" Craft", string.Empty, StringComparison.Ordinal);
+
+        void Add(long id, string name, ThingKind kind)
+        {
+            if (id != 0)
+            {
+                things.TryAdd(id, new GameThing(id, null, name, kind));
             }
         }
     }

@@ -5,8 +5,26 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 
 ## Unreleased
 
+### Added
+
+- **Reward Passes:** when each pass is open, the points of its levels, and what they give to everybody and with the Premium
+  Pass. Add and remove levels; an outfit comes with its colours and parts.
+- **Projects:** their dates, texts in every language, steps, quests and rewards. Add steps, or start a new project from a
+  copy.
+- **Outpost:** what rooms, furniture and designs cost, what each room opens, and what stands in the first room.
+- **Store:** products, bundles and their prices, the rows of each page with their titles, and until when something is sold.
+  One switch also sells the packs of Raider Tokens, for coins.
+- **Live events:** switch one on or off, or give it dates, and say which Reward Passes and projects belong to it. Their own
+  tabs say when an event decides instead of their dates.
+- **Trials:** which ones each week has, what they ask for, the points for their stars, what stars give, the ranks and their
+  rewards, and the texts in every language. Search all 295, exchange two between weeks, and add weeks or a season at the end.
+- Emotes, weapon skins, furniture and what players learn show by name, the parts of an outfit by the outfit's name, and the
+  ARCs and groups that quests ask for ("Any ARC", "Heavy ammo weapons") by theirs.
+
 ### Fixed
 
+- Your changes to the files of the Reward Passes, projects, the Outpost, stencils, feats and the Codex are read entry by
+  entry, as ARES-Host does. Before, a file that changed one entry seemed to take out all others.
 - **Slot counts of the stash and the loadout can't be changed any more.** The game knows how many slots each container has
   and shows a stash with any other number empty. Nothing was deleted: press "Back to" in the Stash tab (or at the container
   in the Loadout tab), save and restart ARES-Host, and the items show again.

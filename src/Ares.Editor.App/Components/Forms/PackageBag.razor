@@ -1,0 +1,62 @@
+@* The items of a reward package as tiles; what a weapon wears stands in its tile. *@
+@{
+    JsonArray items = JsonEdit.List(Owner, Name) ?? [];
+    ILookup<JsonObject, JsonObject> held = PackageEdit.Held(items);
+    HashSet<JsonObject> inside = [.. held.SelectMany(group => group)];
+}
+<div class="bag">
+    @foreach (JsonObject entry in items.OfType<JsonObject>().Where(entry => !inside.Contains(entry)))
+    {
+        GameThing thing = Scope.Names.Of(JsonEdit.Id(entry, AssetId));
+        <span @key="entry" class="tile editable @Looks.RarityClass(thing.Rarity) @(thing.Kind == ThingKind.Unknown ? "unknown" : null)">
+            <ThingPicker Things="Scope.Names.QuestRewards" Class="tile-swap" Title="@($"{thing.Name}\nClick to swap")" OnPick="picked => Scope.Edit(() => PackageEdit.Swap(items, entry, picked.Id))">
+                <span class="tile-icon">@Looks.Icon(thing)</span><span class="tile-name">@thing.Name</span>
+            </ThingPicker>
+            @if (thing.Kind != ThingKind.Cosmetic || JsonEdit.Number(entry, "amount") > 1)
+            {
+                <span class="times">×</span>
+                <NumberInput Class="@(JsonEdit.Number(entry, "amount") >= 10000 ? "tile-input wide" : "tile-input")" Integer="true" Min="1" Label="Amount" Value="@JsonEdit.Number(entry, "amount")" ValueChanged="@(amount => Scope.Edit(() => JsonEdit.Set(entry, "amount", amount ?? 1)))" />
+            }
+            @foreach (JsonObject worn in held[entry])
+            {
+                GameThing skin = Scope.Names.Of(JsonEdit.Id(worn, AssetId));
+                <span @key="worn" class="tile-more"><ThingPicker Things="Scope.Names.Book.SkinsOf(thing)" Class="tile-swap" Title="@($"Wears the skin {skin.Name}\nClick to swap")" OnPick="picked => Scope.Edit(() => JsonEdit.Set(worn, AssetId, picked.Id))">@Looks.Icon(skin) @skin.Name</ThingPicker>
+                <button type="button" class="tile-remove" title="Without the skin" aria-label="@($"Remove {skin.Name}")" @onclick="() => Scope.Edit(() => PackageEdit.Remove(items, worn))">✕</button></span>
+            }
+            <button type="button" class="tile-remove" aria-label="@($"Remove {thing.Name}")" title="Remove" @onclick="() => Scope.Edit(() => PackageEdit.Remove(items, entry))">✕</button>
+        </span>
+    }
+    <ThingPicker Things="Scope.Names.QuestRewards" Label="@Label" OnPick="Add" />
+</div>
+
+@code {
+    private const string AssetId = "gameAssetId";
+    private const string Name = "rewardedItems";
+
+    /// <summary>The package.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Owner { get; set; } = null!;
+
+    /// <summary>What the add button says.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Add";
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private void Add(GameThing thing) => Scope.Edit(() =>
+    {
+        JsonObject reward = OfferEdit.NewReward();
+        JsonEdit.Set(reward, AssetId, thing.Id);
+        if (JsonEdit.List(Owner, Name) is { } items)
+        {
+            items.Add(reward);
+        }
+        else
+        {
+            Owner[Name] = new JsonArray(reward);
+        }
+    });
+}

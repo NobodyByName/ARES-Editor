@@ -1,0 +1,62 @@
+@* One text of a file with words by language. Another language shows the English text until it has its own. *@
+<label class="words-field"><span class="field-label">@Label</span>
+    @if (Rows > 1)
+    {
+        <textarea rows="@Rows" value="@Text" placeholder="@Placeholder" @onchange="args => Set(args.Value as string)"></textarea>
+    }
+    else
+    {
+        <input class="text-input" value="@Text" placeholder="@Placeholder" @onchange="args => Set(args.Value as string)" />
+    }
+    @if (Required && string.IsNullOrEmpty(English))
+    {
+        <span class="missing">⚠️ Needs an English text</span>
+    }
+</label>
+
+@code {
+    /// <summary>The session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>The content file.</summary>
+    [Parameter]
+    [EditorRequired]
+    public ContentFile File { get; set; } = null!;
+
+    /// <summary>The language.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Language { get; set; } = TextEdit.English;
+
+    /// <summary>The member names that lead to the text in a language.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>The label.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>How many lines the box shows.</summary>
+    [Parameter]
+    public int Rows { get; set; } = 1;
+
+    /// <summary>Whether the server refuses to go without the English text.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    private string? Text => TextEdit.Get(File.Root, Language, Path);
+
+    private string? English => TextEdit.Get(File.Root, TextEdit.English, Path);
+
+    private string? Placeholder => Language == TextEdit.English ? null : English;
+
+    private void Set(string? text)
+    {
+        TextEdit.Set((JsonObject)File.Root, Language, Path, text);
+        Session.ContentEdited(File);
+    }
+}

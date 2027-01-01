@@ -1,0 +1,140 @@
+@inherits TabBase
+@* The Reward Passes: when each is open, and what its levels take and give. *@
+<Scoped Session="Session" FileName="@RewardPassEdit.FileName" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonArray passes = JsonEdit.List(root, "passes") ?? [];
+        JsonObject? pass = passes.OfType<JsonObject>().FirstOrDefault(entry => IdOf(entry) == _pass) ?? passes.OfType<JsonObject>().FirstOrDefault();
+    }
+    <div class="tiles">
+        <FieldTile Label="Reward Passes" Path="@(["enabled"])"><JsonField Node="root" Name="enabled" Spec="@(new FieldSpec("Reward Passes", FieldKind.Toggle))" /></FieldTile>
+        <FieldTile Label="Points come from" Path="@(["pointsFrom"])"><ThingPicker Things="Names.Book.Items.Where(item => item.Category == 17)" Class="tile-button" OnPick="@(thing => scope.Edit(() => JsonEdit.Set(root, "pointsFrom", thing.TechnicalName ?? string.Empty)))"><ItemTile Thing="@Names.Of(JsonEdit.Text(root, "pointsFrom") ?? string.Empty)" /></ThingPicker></FieldTile>
+    </div>
+    <div class="steps" role="tablist">
+        @foreach (JsonObject entry in passes.OfType<JsonObject>())
+        {
+            <button type="button" role="tab" class="step @(entry == pass ? "on" : null)" @key="IdOf(entry)" @onclick="() => (_pass, _open) = (IdOf(entry), 0)">
+                <strong>@JsonEdit.Text(entry, "name")</strong><span class="hint">@StateOf(entry)</span>
+            </button>
+        }
+    </div>
+    @if (pass is not null)
+    {
+        IReadOnlyList<JsonObject> entries = RewardPassEdit.Entries(pass);
+        JsonObject[] free = [.. entries.Where(entry => !RewardPassEdit.IsPremium(entry))];
+        ILookup<int, JsonObject> premium = entries.Where(RewardPassEdit.IsPremium).ToLookup(RewardPassEdit.LevelOf);
+        bool sold = JsonEdit.Id(pass, "premiumItem") != 0;
+        <div class="search-bar" @key="@($"{IdOf(pass)} name")">
+            <label class="inline-field" title="@FieldGuide.Find(scope.File.Name, ["passes", "name"])">✏️ Name <JsonField Node="pass" Name="name" Spec="@(new FieldSpec("Name", FieldKind.Text))" /></label>
+            <span class="bar-gap"></span>
+            <ListTools List="passes" Entry="pass" Copyable="false" />
+        </div>
+        <EventNote Session="Session" List="@LiveEventEdit.Passes" Id="IdOf(pass)" />
+        <div class="tiles roomy" @key="IdOf(pass)">
+            <FieldTile Label="Opens" Path="@(["passes", "startAt"])" Wide="true"><DateField Node="pass" Name="startAt" Label="Opens" /></FieldTile>
+            <FieldTile Label="Ends" Path="@(["passes", "endAt"])" Wide="true"><DateField Node="pass" Name="endAt" After="startAt" Label="Ends" /></FieldTile>
+            <FieldTile Label="All levels take" Help="The points of every level together">
+                <span class="row-line"><strong>@Looks.Number(free.Sum(entry => JsonEdit.Number(entry, "cost") ?? 0)) points</strong>
+                    <span class="number-field"><span class="hint">Each</span><NumberInput Class="tile-input" Integer="true" Min="0" Optional="true" Label="Points for every level" Value="_points" ValueChanged="value => _points = value" />
+                        <button type="button" class="quiet" title="Lets every level of this pass take these points" disabled="@(_points is null)" @onclick="() => scope.Edit(() => RewardPassEdit.SetPoints(pass, _points ?? 0))">Set all</button></span></span>
+            </FieldTile>
+        </div>
+        <Internals @key="@($"{IdOf(pass)} inside")" Node="pass" Path="@(["passes"])" Skip="@s_shown" />
+        <div class="search-bar">
+            <h3>🏅 Levels <span class="count">@free.Length</span></h3>
+            <span class="bar-gap"></span>
+            <ThingPicker Things="Names.Rewards" Class="primary" Label="New level" OnPick="thing => scope.Edit(() => RewardPassEdit.AddLevel(Session.Workspace!.Library, Names.Book, pass, thing.Id))" />
+        </div>
+        <table class="grid roomy pass-levels" @key="@($"{IdOf(pass)} levels")">
+            <thead><tr><th>Level</th><th title="@FieldGuide.Find(scope.File.Name, ["passes", "pages", "entries", "cost"])">Points</th><th>For everybody</th>@if (sold)
+            {
+                <th>With the Premium Pass</th>
+            }<th></th></tr></thead>
+            <tbody>
+                @foreach (int level in entries.Select(RewardPassEdit.LevelOf).Distinct())
+                {
+                    JsonObject[] own = [.. free.Where(entry => RewardPassEdit.LevelOf(entry) == level)];
+                    <tr @key="level">
+                        <td><span class="ladder-step">@level</span></td>
+                        <td>@foreach (JsonObject entry in own)
+                        {
+                            <NumberInput @key="entry" Class="tile-input" Integer="true" Min="0" Label="@($"Points of level {level}")" Value="@JsonEdit.Number(entry, "cost")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(entry, "cost", value ?? 0)))" />
+                        }</td>
+                        <td>@foreach (JsonObject entry in own)
+                        {
+                            <RewardBag @key="entry" Owner="entry" Name="rewards" Required="true" Changed="() => RewardPassEdit.ShowWhatItGives(entry)" />
+                        }</td>
+                        @if (sold)
+                        {
+                            <td>
+                                @foreach (JsonObject entry in premium[level])
+                                {
+                                    <RewardBag @key="entry" Owner="entry" Name="rewards" Required="true" Changed="() => RewardPassEdit.ShowWhatItGives(entry)" />
+                                }
+                                @if (!premium[level].Any() && own.Length > 0)
+                                {
+                                    <ThingPicker Things="Names.Rewards" Label="Add" OnPick="thing => scope.Edit(() => RewardPassEdit.AddPremium(Session.Workspace!.Library, Names.Book, own[0], thing.Id))" />
+                                }
+                            </td>
+                        }
+                        <td><span class="list-tools">
+                            @foreach (JsonObject entry in own.Concat(premium[level]))
+                            {
+                                <ChangeMark @key="entry" List="(JsonArray)entry.Parent!" Entry="entry" Keep="level" />
+                            }
+                            <button type="button" class="quiet" title="What the menu shows" @onclick="() => _open = _open == level ? 0 : level">⚙️</button>
+                            <button type="button" class="quiet remove" title="Remove this level. Those after it move up" @onclick="() => scope.Edit(() => RewardPassEdit.RemoveLevel(pass, level))">🗑</button>
+                        </span></td>
+                    </tr>
+                    @if (_open == level)
+                    {
+                        <tr @key="@($"{level} more")" class="more-row"><td></td><td colspan="4">
+                            @foreach (JsonObject entry in own.Concat(premium[level]))
+                            {
+                                <GroupCard @key="entry" Title="@(RewardPassEdit.IsPremium(entry) ? "With the Premium Pass" : "For everybody")" Icon="@(RewardPassEdit.IsPremium(entry) ? "💎" : "🎁")" Wide="true">
+                                    <Actions>@if (RewardPassEdit.IsPremium(entry))
+                                    {
+                                        <button type="button" class="quiet remove" title="Nothing with the Premium Pass at this level" @onclick="() => scope.Edit(() => ((JsonArray)entry.Parent!).Remove(entry))">🗑</button>
+                                    }</Actions>
+                                    <ChildContent>
+                                        <div class="labelled"><span class="field-label">🎁 Gives</span>
+                                            <RewardBag Owner="entry" Name="rewards" Required="true" Details="true" Changed="() => RewardPassEdit.ShowWhatItGives(entry)" /></div>
+                                        <div class="labelled"><span class="field-label" title="@FieldGuide.Find(scope.File.Name, ["passes", "pages", "entries", "shown"])">🖼️ The menu shows instead</span>
+                                            @if (JsonEdit.List(entry, "shown") is not null)
+                                            {
+                                                <RewardBag Owner="entry" Name="shown" Details="true" />
+                                                <button type="button" class="quiet" @onclick="() => scope.Edit(() => RewardPassEdit.ShowWhatItGives(entry))">↺ Show what it gives</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="add-tile" @onclick="@(() => scope.Edit(() => entry["shown"] = entry["rewards"]?.DeepClone()))">＋ Show something else</button>
+                                            }</div>
+                                        <Internals Node="entry" Path="@(["passes", "pages", "entries"])" Names="@(["entryId", "style"])" />
+                                    </ChildContent>
+                                </GroupCard>
+                            }
+                        </td></tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+    <GroupCard Title="Items of the passes" Icon="🧷" Folded="true" Wide="true" Help="@FieldGuide.Find(scope.File.Name, ["items"])">
+        @foreach (JsonObject item in JsonEdit.Objects(root, "items"))
+        {
+            <Internals @key="item" Node="item" Path="@(["items"])" Title="@Names.Of(JsonEdit.Id(item, "gameAssetId")).Name" />
+        }
+    </GroupCard>
+</Scoped>
+
+@code {
+    private static readonly string[] s_shown = ["startAt", "endAt", "name", "pages"];
+
+    private long _pass;
+    private int _open;
+    private double? _points;
+
+    private static long IdOf(JsonObject pass) => JsonEdit.Id(pass, "battlePassId");
+
+    private string StateOf(JsonObject pass) => LiveEventEdit.State(File(LiveEventEdit.FileName)?.Root, LiveEventEdit.Passes, IdOf(pass), JsonEdit.Number(pass, "startAt"), JsonEdit.Number(pass, "endAt"), DateTimeOffset.UtcNow);
+}

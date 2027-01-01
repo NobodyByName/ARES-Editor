@@ -1,0 +1,76 @@
+@inherits TabBase
+@* The live events: whether each is on, its dates, and what is open with it. *@
+<Scoped Session="Session" FileName="@LiveEventEdit.FileName" Context="scope">
+    <div class="search-bar">
+        <span class="hint">While an event is on, its Reward Passes and projects are open. While it is off, nobody can go on with them.</span>
+        <span class="bar-gap"></span>
+        <button type="button" class="primary" @onclick="() => scope.Edit(() => LiveEventEdit.Add(scope.File.Root))">＋ New event</button>
+    </div>
+    @foreach (JsonObject live in LiveEventEdit.Events(scope.File.Root))
+    {
+        string name = LiveEventEdit.NameOf(live);
+        <GroupCard @key="live" Title="@name" Icon="🎉" Note="@LiveEventEdit.State(live, DateTimeOffset.UtcNow)" Wide="true">
+            <Actions><ListTools List="(JsonArray)live.Parent!" Entry="live" Copyable="false" /></Actions>
+            <ChildContent>
+                <div class="tiles pairs">
+                    <FieldTile Label="Name" Path="@(["events", "name"])"><input class="text-input" value="@name" aria-label="Name" @onchange="args => Rename(scope, live, args.Value as string)" />
+                        @if (_taken == live)
+                        {
+                            <span class="missing">⚠️ Needs a name no other event has</span>
+                        }
+                    </FieldTile>
+                    <FieldTile Label="State" Path="@(["events", LiveEventEdit.Switch])"><JsonField Node="live" Name="@LiveEventEdit.Switch" Spec="s_state" /></FieldTile>
+                    <FieldTile Label="Starts" Path="@(["events", LiveEventEdit.StartAt])"><DateField Node="live" Name="@LiveEventEdit.StartAt" Label="Starts" Missing="When each of its own does" /></FieldTile>
+                    <FieldTile Label="Ends" Path="@(["events", LiveEventEdit.EndAt])"><DateField Node="live" Name="@LiveEventEdit.EndAt" After="@LiveEventEdit.StartAt" Label="Ends" Missing="When each of its own does" /></FieldTile>
+                </div>
+                @if (JsonEdit.Text(live, LiveEventEdit.Switch) != "dates" && (live.ContainsKey(LiveEventEdit.StartAt) || live.ContainsKey(LiveEventEdit.EndAt)))
+                {
+                    <p class="hint event-note">These dates count once it goes by them again.</p>
+                }
+                @if (!LiveEventEdit.EndsAfterItStarts(live, DatesOf) && !(JsonEdit.Number(live, LiveEventEdit.StartAt) >= JsonEdit.Number(live, LiveEventEdit.EndAt)))
+                {
+                    <p class="event-note"><span class="missing">⚠️ One of its passes or projects would end before it starts. Set both dates</span></p>
+                }
+                @foreach ((string list, string title, string label) in s_lists)
+                {
+                    JsonArray own = JsonEdit.List(live, list) ?? [];
+                    <div class="labelled" @key="list"><span class="field-label" title="@FieldGuide.Find(scope.File.Name, ["events", list])">@title</span>
+                        @foreach (long id in LiveEventEdit.Ids(live, list))
+                        {
+                            <div class="event-part" @key="id"><ItemTile Thing="Names.Of(id)"><button type="button" class="tile-remove" title="Take it out of the event" aria-label="Remove" @onclick="() => scope.Edit(() => own.Remove(own.First(entry => (long?)JsonEdit.Number(entry) == id)))">✕</button></ItemTile>
+                                <span class="hint">@Now(scope.File.Root, list, id)</span></div>
+                        }
+                        <ThingPicker Things="Free(scope.File.Root, list)" Label="@label" OnPick="thing => scope.Edit(() => own.Add(JsonEdit.New(thing.Id)))" /></div>
+                }
+            </ChildContent>
+        </GroupCard>
+    }
+    <p class="hint event-note">The console of ARES-Host can switch an event too (event on, event off, event dates). That counts more than this file until the console puts it back.</p>
+</Scoped>
+
+@code {
+    private static readonly FieldSpec s_state = new("State", FieldKind.Choice) { Options = LiveEventEdit.States };
+
+    private static readonly (string List, string Title, string Label)[] s_lists = [(LiveEventEdit.Passes, "🎫 Its Reward Passes", "Reward Pass"), (LiveEventEdit.Projects, "🏛️ Its projects", "Project")];
+
+    private JsonObject? _taken;
+
+    private void Rename(FormScope scope, JsonObject live, string? name)
+    {
+        _taken = LiveEventEdit.Rename(live, name) ? null : live;
+        scope.Edited();
+    }
+
+    private IEnumerable<JsonObject> All(string list) => list == LiveEventEdit.Passes ? JsonEdit.Objects(File(RewardPassEdit.FileName)?.Root, "passes") : JsonEdit.Objects(File(ProjectEdit.FileName)?.Root, "projects");
+
+    private static long IdOf(string list, JsonObject entry) => JsonEdit.Id(entry, list == LiveEventEdit.Passes ? "battlePassId" : "id");
+
+    // Those that belong to no event yet.
+    private IEnumerable<GameThing> Free(JsonNode events, string list) => All(list).Select(entry => IdOf(list, entry)).Where(id => LiveEventEdit.Of(events, list, id) is null).Select(Names.Of);
+
+    // The dates in its own file; a project has other names for them.
+    private (double Start, double End)? DatesOf(string list, long id) => All(list).FirstOrDefault(entry => IdOf(list, entry) == id) is not { } found ? null
+        : list == LiveEventEdit.Passes ? (JsonEdit.Number(found, "startAt") ?? 0, JsonEdit.Number(found, "endAt") ?? UnixTime.NoEnd) : (JsonEdit.Number(found, "startDate") ?? 0, JsonEdit.Number(found, "endDate") ?? UnixTime.NoEnd);
+
+    private string Now(JsonNode events, string list, long id) => DatesOf(list, id) is { } own ? LiveEventEdit.State(events, list, id, own.Start, own.End, DateTimeOffset.UtcNow) : "Not on this server";
+}

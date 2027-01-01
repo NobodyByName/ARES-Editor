@@ -1,0 +1,50 @@
+@* Which language of a file with words to edit, and a way to begin another one. *@
+<span class="language-bar">
+    <span class="choices" role="radiogroup" aria-label="Language">
+        @foreach (string language in Languages)
+        {
+            <button type="button" role="radio" aria-checked="@(language == Value ? "true" : "false")" class="@(language == Value ? "on" : null)" title="@NameOf(language)" @key="language" @onclick="() => ValueChanged.InvokeAsync(language)">@NameOf(language)</button>
+        }
+    </span>
+    <span class="add-entry">
+        <input class="text-input" @bind="_code" @bind:event="oninput" placeholder="Language code, such as fr" spellcheck="false" aria-label="Language to add" />
+        <button type="button" title="Begin this language. What it leaves out shows in English" disabled="@(!IsNew)" @onclick="AddAsync">＋</button>
+    </span>
+</span>
+
+@code {
+    private string _code = string.Empty;
+
+    /// <summary>The content file with the words by language.</summary>
+    [Parameter]
+    [EditorRequired]
+    public ContentFile File { get; set; } = null!;
+
+    /// <summary>The session.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorSession Session { get; set; } = null!;
+
+    /// <summary>The language shown.</summary>
+    [Parameter]
+    public string Value { get; set; } = TextEdit.English;
+
+    /// <summary>Called with another language.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private IEnumerable<string> Languages => ((JsonObject)File.Root).Select(language => language.Key);
+
+    private bool IsNew => TextEdit.IsLanguage(_code.Trim()) && !Languages.Contains(_code.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    private static string NameOf(string language) => TextEdit.LanguageName(language);
+
+    private async Task AddAsync()
+    {
+        string code = _code.Trim();
+        _code = string.Empty;
+        ((JsonObject)File.Root)[code] = new JsonObject();
+        Session.ContentEdited(File);
+        await ValueChanged.InvokeAsync(code);
+    }
+}

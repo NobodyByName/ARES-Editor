@@ -1,0 +1,265 @@
+@inherits TabBase
+@* The store: what each product costs and gives, and where it stands on the pages. *@
+<Scoped Session="Session" FileName="@StoreEdit.FileName" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonObject[] products = [.. StoreEdit.Products(root)];
+        JsonArray list = JsonEdit.List(root, "products") ?? [];
+        JsonObject? page = StoreEdit.Pages(root).FirstOrDefault(view => JsonEdit.Id(view, "viewId") == _page);
+        bool packs = JsonEdit.Flag(root, "packsForCoins");
+    }
+    <div class="tiles">
+        <FieldTile Label="Store" Path="@(["enabled"])"><JsonField Node="root" Name="enabled" Spec="@(new FieldSpec("Store", FieldKind.Toggle))" /></FieldTile>
+        <FieldTile Label="Packs and sets for coins" Path="@(["packsForCoins"])"><JsonField Node="root" Name="packsForCoins" Spec="@(new FieldSpec("Packs and sets for coins", FieldKind.Toggle))" /></FieldTile>
+        <FieldTile Label="Everything else costs" Path="@([CurrencyKey])">
+            <ThingPicker Things="Currencies" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(root, CurrencyKey, thing.TechnicalName ?? string.Empty))"><ItemTile Thing="Names.Of(JsonEdit.Text(root, CurrencyKey) ?? string.Empty)" /></ThingPicker>
+        </FieldTile>
+    </div>
+    <nav class="tabs store-tabs" aria-label="Pages of the store">
+        <button type="button" class="@(page is null ? "on" : null)" @onclick="() => _page = 0">🛍️ Products</button>
+        @foreach (JsonObject view in StoreEdit.Pages(root))
+        {
+            long id = JsonEdit.Id(view, "viewId");
+            <button type="button" class="@(view == page ? "on" : null)" @key="id" @onclick="() => (_page, _limit) = (id, MoreButton.Page)">📄 @JsonEdit.Text(view, "name")</button>
+        }
+    </nav>
+    @if (page is null)
+    {
+        ILookup<long, (JsonObject Page, JsonObject Entry)> places = StoreEdit.Places(root);
+        JsonObject[] found = [.. products.Where(Shows).Where(product => OfferSearch.Matches(Names, product, _query))];
+        <SearchBar @bind-Query="_query" Placeholder="Search products…">
+            <span class="choices">
+                @foreach ((string key, string title) in s_kinds)
+                {
+                    <button type="button" class="@(_kind == key ? "on" : null)" @key="key" @onclick="() => (_kind, _limit) = (key, MoreButton.Page)">@title</button>
+                }
+            </span>
+            <span class="count">@Display.Count(found.Length, "product")</span>
+            <span class="bar-gap"></span>
+            <ThingPicker Things="Names.Rewards" Class="primary" Label="New product" Title="What it gives" OnPick="thing => Added(scope, () => StoreEdit.Sell(Library, Names, thing))" />
+        </SearchBar>
+        <table class="grid roomy store-products">
+            <thead><tr><th>Product</th><th>Costs</th><th>Gives</th><th>Sold on</th><th></th></tr></thead>
+            <tbody>
+                @foreach (JsonObject product in found.Take(_limit))
+                {
+                    long id = IdOf(product);
+                    GameThing currency = Names.Of(JsonEdit.Text(product, CurrencyKey) ?? JsonEdit.Text(root, CurrencyKey) ?? string.Empty);
+                    string[] on = [.. places[id].Select(place => JsonEdit.Text(place.Page, "name") ?? "A page").Distinct()];
+                    bool off = !packs && product.ContainsKey(CurrencyKey);
+                    <tr @key="id" class="@(off || on.Length == 0 ? "off" : null)">
+                        <td><strong>@IconOf(product) @JsonEdit.Text(product, "name")</strong></td>
+                        <td><span class="number-field"><NumberInput Class="@(JsonEdit.Number(product, "cost") >= 10000 ? "tile-input wide" : "tile-input")" Integer="true" Min="0" Label="Costs" Value="@JsonEdit.Number(product, "cost")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(product, "cost", value ?? 0)))" />
+                            <span title="@currency.Name">@Looks.Icon(currency)</span></span></td>
+                        <td>
+                            @if (StoreEdit.IsBundle(product))
+                            {
+                                @Bundle(scope, root, product)
+                            }
+                            @if (!StoreEdit.IsBundle(product) || JsonEdit.List(product, "rewards") is { Count: > 0 })
+                            {
+                                <RewardBag Owner="product" Name="rewards" Required="@(!StoreEdit.IsBundle(product))" />
+                            }
+                        </td>
+                        <td>@if (off)
+                        {
+                            <span class="badge" title="Packs and sets for coins are off">⏸️ Switched off</span>
+                        }
+                        else if (on.Length == 0)
+                        {
+                            <span class="badge" title="No page shows it. Add it on one">🚫 Nowhere</span>
+                        }
+                        else
+                        {
+                            <span class="badges">@foreach (string name in on)
+                            {
+                                <span class="badge">@name</span>
+                            }</span>
+                        }</td>
+                        <td><button type="button" class="quiet" title="Name, currency, bundle" @onclick="() => _open = _open == id ? 0 : id">⚙️</button><button type="button" class="quiet" title="Duplicate" @onclick="() => Added(scope, () => StoreEdit.Copy(Library, product))">⧉</button>
+                            <ListTools List="list" Entry="product" Copyable="false" Removing="() => StoreEdit.Remove(root, product)" /></td>
+                    </tr>
+                    @if (_open == id)
+                    {
+                        bool bound = StoreEdit.IsBundled(root, product);
+                        <tr @key="@($"{id} more")" class="more-row"><td colspan="5">
+                            <div class="tiles roomy">
+                                <FieldTile Label="Name" Path="@(["products", "name"])"><JsonField Node="product" Name="name" Spec="@(new FieldSpec("Name", FieldKind.Text))" /></FieldTile>
+                                <FieldTile Label="Costs" Path="@(["products", CurrencyKey])" Help="@(bound ? "A bundle and its products cost the same currency" : null)">
+                                    <span class="field-control">
+                                        @if (bound)
+                                        {
+                                            <ItemTile Thing="currency" />
+                                        }
+                                        else
+                                        {
+                                            <ThingPicker Things="Currencies" Class="tile-button" OnPick="thing => scope.Edit(() => JsonEdit.Set(product, CurrencyKey, thing.TechnicalName ?? string.Empty))"><ItemTile Thing="currency" /></ThingPicker>
+                                            @if (product.ContainsKey(CurrencyKey))
+                                            {
+                                                <button type="button" class="quiet" title="What the store takes for everything else" @onclick="() => scope.Edit(() => product.Remove(CurrencyKey))">↺ The store's</button>
+                                            }
+                                        }
+                                    </span>
+                                </FieldTile>
+                            </div>
+                            <div class="labelled"><span class="field-label" title="@FieldGuide.Find(scope.File.Name, ["products", "bundle"])">🎁 A bundle of</span>@Bundle(scope, root, product)</div>
+                            <div class="labelled"><span class="field-label">➕ Gives@(StoreEdit.IsBundle(product) ? " besides" : null)</span><RewardBag Owner="product" Name="rewards" Required="@(!StoreEdit.IsBundle(product))" Details="true" /></div>
+                            <Internals Node="product" Path="@(["products"])" Names="@(["productId", "assetId"])" />
+                        </td></tr>
+                    }
+                }
+            </tbody>
+        </table>
+        <MoreButton Total="found.Length" @bind-Limit="_limit" />
+    }
+    else
+    {
+        JsonArray sections = JsonEdit.List(page, "sections") ?? [];
+        ContentFile? texts = File(StoreEdit.TextsFileName);
+        bool rows = sections.OfType<JsonObject>().Any(IsRow);
+        GameThing[] all = [.. products.Select(ThingOf)];
+        @if (rows)
+        {
+            <div class="search-bar">
+                <LanguageBar File="texts!" Session="Session" Value="@LanguageOf(texts!)" ValueChanged="language => _language = language" />
+                <span class="bar-gap"></span>
+                <button type="button" class="primary" @onclick="() => AddRow(scope, page, texts!)">＋ New row</button>
+            </div>
+        }
+        @foreach ((JsonObject section, int index) in sections.OfType<JsonObject>().Select((section, index) => (section, index)))
+        {
+            IReadOnlyList<JsonObject> entries = StoreEdit.InOrder(section);
+            JsonArray places = JsonEdit.List(section, "entries") ?? [];
+            string? title = TextEdit.Get(texts?.Root, TextEdit.English, [StoreEdit.Key(section)]);
+            bool row = IsRow(section);
+            <GroupCard @key="StoreEdit.Key(section)" Title="@(title ?? (sections.Count > 1 ? $"Part {index + 1} of the page" : "Products of the page"))" Icon="@(row ? "🧱" : "📋")" Note="@($"{entries.Count}")" Wide="true">
+                <Actions>@if (row)
+                {
+                    <ListTools List="sections" Entry="section" Movable="true" Copyable="false" Removing="() => RemoveRow(section, texts!)" />
+                }</Actions>
+                <ChildContent>
+                    @if (row)
+                    {
+                        <div class="words"><WordsField Session="Session" File="texts!" Language="@LanguageOf(texts!)" Path="@([StoreEdit.Key(section)])" Label="Title" Required="true" /></div>
+                    }
+                    @foreach (JsonObject entry in entries.Take(_limit))
+                    {
+                        <div class="store-entry" @key="@JsonEdit.Id(entry, "entryId")">
+                            <button type="button" class="quiet" title="Move up" disabled="@(entry == entries[0])" @onclick="() => scope.Edit(() => StoreEdit.Move(section, entry, -1))">↑</button>
+                            <button type="button" class="quiet" title="Move down" disabled="@(entry == entries[^1])" @onclick="() => scope.Edit(() => StoreEdit.Move(section, entry, 1))">↓</button>
+                            <ThingPicker Things="all" Class="tile-button" Title="Click to put another product here" OnPick="@(thing => scope.Edit(() => JsonEdit.Set(entry, "productId", thing.Id)))"><ItemTile Thing="Names.Of(IdOf(entry))" /></ThingPicker>
+                            @if (Limited(entry))
+                            {
+                                <span class="inline-field">From <DateField Node="entry" Name="startAt" Label="Sold from" /></span>
+                                <span class="inline-field">until <DateField Node="entry" Name="endAt" After="startAt" Label="Sold until" /></span>
+                                <button type="button" class="quiet" title="Sold all the time" @onclick="() => scope.Edit(() => SetDates(entry, false))">✕ Always</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="quiet" title="Sell it here only for some time" @onclick="() => scope.Edit(() => SetDates(entry, true))">📅 Dates</button>
+                            }
+                            <span class="bar-gap"></span>
+                            <ListTools List="places" Entry="entry" Copyable="false" />
+                        </div>
+                    }
+                    <MoreButton Total="entries.Count" @bind-Limit="_limit" />
+                    <div class="labelled"><ThingPicker Things="all" Label="Product" OnPick="thing => scope.Edit(() => StoreEdit.Put(Library, section, thing.Id))" /></div>
+                    <Internals Node="section" Path="@(["views", "sections"])" Names="@(["sectionId", "typeId"])" />
+                </ChildContent>
+            </GroupCard>
+        }
+        <Internals @key="@($"{_page} inside")" Node="page" Path="@(["views"])" Names="@(["viewId", "name"])" />
+    }
+</Scoped>
+
+@code {
+    private const string CurrencyKey = "currency";
+    private const string Everything = "all";
+    private const string Bundles = "bundles";
+    private const string Coins = "coins";
+
+    private static readonly (string Key, string Title)[] s_kinds = [(Everything, "All"), (Bundles, "🎁 Bundles"), (Coins, "🪙 For coins")];
+
+    private long _page;
+    private long _open;
+    private string _kind = Everything;
+    private string _query = string.Empty;
+    private string _language = TextEdit.English;
+    private int _limit = MoreButton.Page;
+
+    private ContentLibrary Library => Session.Workspace!.Library;
+
+    private IEnumerable<GameThing> Currencies => Names.Holdable.Where(item => item.Category == 17);
+
+    private static long IdOf(JsonObject node) => JsonEdit.Id(node, "productId");
+
+    private static GameThing ThingOf(JsonObject product) => new(IdOf(product), null, JsonEdit.Text(product, "name") ?? "Product", ThingKind.Product);
+
+    private bool Shows(JsonObject product) => _kind switch
+    {
+        Bundles => StoreEdit.IsBundle(product),
+        Coins => product.ContainsKey(CurrencyKey),
+        _ => true,
+    };
+
+    private string IconOf(JsonObject product) => StoreEdit.IsBundle(product) ? "🎁" : JsonEdit.Objects(product, "rewards").FirstOrDefault() is { } first ? Looks.Icon(Names.Of(JsonEdit.Id(first, "item"))) : "🛍️";
+
+    // The products of a bundle as tiles, and a way to add one.
+    private RenderFragment Bundle(FormScope scope, JsonObject root, JsonObject product) =>
+        @<div class="bag">
+            @foreach (long part in StoreEdit.PartsOf(product))
+            {
+                <ItemTile @key="part" Thing="Names.Of(part)"><button type="button" class="tile-remove" title="Take it out of the bundle" aria-label="Remove" @onclick="() => scope.Edit(() => StoreEdit.RemoveFromBundle(product, part))">✕</button></ItemTile>
+            }
+            @if (!StoreEdit.IsBundled(root, product) || StoreEdit.IsBundle(product))
+            {
+                <ThingPicker Things="StoreEdit.CanJoin(root, product).Select(ThingOf)" Label="Product" OnPick="thing => scope.Edit(() => StoreEdit.AddToBundle(product, thing.Id))" />
+            }
+            else
+            {
+                <span class="hint">Part of a bundle, so it can't be one itself</span>
+            }
+        </div>;
+
+    // A new product is the last one: show it alone, with its form open.
+    private void Added(FormScope scope, Func<JsonObject> add)
+    {
+        JsonObject product = add();
+        scope.Edited();
+        (_kind, _query, _open) = (Everything, JsonEdit.Text(product, "name") ?? string.Empty, IdOf(product));
+    }
+
+    private bool IsRow(JsonObject section) => File(StoreEdit.TextsFileName) is not null && StoreEdit.IsRow(Library, section);
+
+    // A language that was only begun is gone after an undo.
+    private string LanguageOf(ContentFile texts) => JsonEdit.Group(texts.Root, _language) is null ? TextEdit.English : _language;
+
+    private void AddRow(FormScope scope, JsonObject page, ContentFile texts)
+    {
+        StoreEdit.AddRow(Library, page, "NEW ROW");
+        texts.Touch();
+        scope.Edited();
+    }
+
+    private void RemoveRow(JsonObject section, ContentFile texts)
+    {
+        StoreEdit.RemoveRow(Library, section);
+        texts.Touch();
+    }
+
+    private static bool Limited(JsonObject entry) => entry.ContainsKey("startAt") || entry.ContainsKey("endAt");
+
+    private static void SetDates(JsonObject entry, bool limited)
+    {
+        if (limited)
+        {
+            JsonEdit.Set(entry, "startAt", DateTimeOffset.UtcNow.Date.Subtract(DateTime.UnixEpoch).TotalSeconds);
+            JsonEdit.Set(entry, "endAt", UnixTime.NoEnd);
+        }
+        else
+        {
+            entry.Remove("startAt");
+            entry.Remove("endAt");
+        }
+    }
+}

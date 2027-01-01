@@ -58,6 +58,24 @@ public static class Looks
                 return "🔲";
             case ThingKind.Target:
                 return "📍";
+            case ThingKind.Project:
+                return "🏛️";
+            case ThingKind.Furniture:
+                return "🛋️";
+            case ThingKind.Room:
+                return "🏠";
+            case ThingKind.Product:
+                return "🛍️";
+            case ThingKind.Arc:
+                return "🤖";
+            case ThingKind.Condition:
+                return MapConditions.Of(thing.TechnicalName ?? string.Empty).Icon;
+            case ThingKind.Group:
+                return QuestGroups.Enemies.Contains(thing) ? "🤖" : QuestGroups.Parts.Contains(thing) ? "🧩" : !QuestGroups.Items.Contains(thing) ? "🗂️" : thing.Name.Contains("grenade", StringComparison.OrdinalIgnoreCase) ? "💣" : "🔫";
+            case ThingKind.Trial:
+                return "🏅";
+            case ThingKind.Pass:
+                return "🎫";
             case ThingKind.Cosmetic:
                 return SlotIcon(thing.Slot);
             case ThingKind.Unknown:
@@ -93,6 +111,8 @@ public static class Looks
         "BackpackAttachment" => "📎",
         "RoosterOutfit" or "RoosterBody" => "🐓",
         "RaiderTool" => "⛏️",
+        "Emote" => "🕺",
+        "WeaponSkin" => "🎨",
         _ => "👕",
     };
 

@@ -61,7 +61,7 @@ const sources = {
   'cosmetics-seed.json': ['players', ['Starting cosmetics']],
   'downed-flare.json': ['players', ['Downed flare']],
   'carrying.json': ['players', ['Carried objects']],
-  'mines.json': ['players', ['Mines']],
+  'mines.json': ['players', ['Mines and traps']],
   'bull-rush.json': ['players', ['Bull Rush']],
   'augment-skills.json': ['players', ['Augment skills']],
   'grappling-hook.json': ['players', ['Grappling Hook']],
@@ -75,13 +75,21 @@ const sources = {
   'item-upgrades.json': ['workshop', ['Item upgrades']],
   'scrappy.json': ['workshop', ['Scrappy']],
   'quests.json': ['quests', ['Quests', 'Goals']],
+  'reward-passes.json': ['reward-passes', null],
+  'projects.json': ['projects', null],
+  'trials.json': ['trials', null],
+  'events.json': ['events', null],
+  'store.json': ['store', null],
+  'outpost.json': ['outpost', ['Fields']],
+  'outpost-offers.json': ['workshop', ['Recipes']],
 };
 
 const plain = text => text
   .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   .replace(/^`true`:\s*/, 'On: ').replace(/`true`: /g, 'On: ').replace(/`false`: /g, 'Off: ')
-  // The editor shows metres and seconds next to the values.
-  .replace(/,? in centimetres/g, '').replace(/ \(cm\/s²?\)/g, '')
+  .replace(/^`false` /, 'Off: ')
+  // The editor shows metres and seconds next to the values, and dates as dates.
+  .replace(/,? in centimetres/g, '').replace(/, in Unix seconds/g, '').replace(/ Dates are in Unix seconds\./g, '').replace(/ \(cm\/s²?\)/g, '')
   .replace(/[`*]/g, '').replace(/\s+/g, ' ').trim();
 
 const names = cell => [...cell.matchAll(/`([^`]+)`/g)].map(match => match[1].replace(/\[\]/g, '').replace(/\.….?/g, '.').replace(/\.\./g, '.'))

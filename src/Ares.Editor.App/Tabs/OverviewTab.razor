@@ -82,6 +82,23 @@ else
             yield return ("📜", Names.Of(JsonEdit.Id(quest, "gameAssetId")).Name, "Quests", "quests", $"{JsonEdit.Id(quest, "gameAssetId")}");
         }
 
+        foreach (JsonObject project in JsonEdit.Objects(File(ProjectEdit.FileName)?.Root, "projects").Where(project => Names.Of(JsonEdit.Id(project, "id")).Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            yield return ("🏛️", Names.Of(JsonEdit.Id(project, "id")).Name, "Projects", "projects", $"{JsonEdit.Id(project, "id")}");
+        }
+
+        foreach (string name in LiveEventEdit.Events(File(LiveEventEdit.FileName)?.Root).Select(LiveEventEdit.NameOf).Where(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            yield return ("🎉", name, "Live events", "live-events", name);
+        }
+
+        ContentFile? trialTexts = File(TrialEdit.TextsFileName);
+        foreach ((string text, long trial) in JsonEdit.Objects(File(TrialEdit.FileName)?.Root, TrialEdit.Trials).Select(trial => (Text: TextEdit.Get(trialTexts?.Root, TextEdit.English, [TrialEdit.Trials, TrialEdit.Key(trial), "description"]) ?? string.Empty, Id: JsonEdit.Id(trial, "id")))
+            .Where(trial => trial.Text.Contains(query, StringComparison.OrdinalIgnoreCase)).DistinctBy(trial => trial.Text, StringComparer.OrdinalIgnoreCase).Take(12))
+        {
+            yield return ("🏅", text, "Trials", "trials", $"{trial}");
+        }
+
         foreach (string key in (string[])["trader-offers.json", "item-repairs.json", "item-upgrades.json", "item-recycling.json"])
         {
             int count = Entries(key).Count(entry => OfferSearch.Matches(Names, entry, query));
@@ -95,6 +112,24 @@ else
         if (recipes > 0)
         {
             yield return ("🔨", $"{recipes}×", "in Workshop recipes", "recipes", null);
+        }
+
+        int outpost = Entries(OutpostEdit.OffersFileName).SelectMany(group => JsonEdit.Objects(group, "offers")).Count(offer => OfferSearch.Matches(Names, offer, query));
+        if (outpost > 0)
+        {
+            yield return ("🏕️", $"{outpost}×", "in Outpost", "outpost", null);
+        }
+
+        int levels = JsonEdit.Objects(File(RewardPassEdit.FileName)?.Root, "passes").SelectMany(RewardPassEdit.Entries).Count(entry => OfferSearch.Matches(Names, entry, query));
+        if (levels > 0)
+        {
+            yield return ("🎫", $"{levels}×", "in Reward Passes", "reward-passes", null);
+        }
+
+        int products = StoreEdit.Products(File(StoreEdit.FileName)?.Root).Count(product => OfferSearch.Matches(Names, product, query));
+        if (products > 0)
+        {
+            yield return ("🛍️", $"{products}×", "in Store", "store", null);
         }
     }
 }

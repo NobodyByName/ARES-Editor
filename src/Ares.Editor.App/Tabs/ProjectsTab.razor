@@ -1,0 +1,234 @@
+@inherits TabBase
+@* The projects: one opens as a page with its dates, texts and steps, and what each step asks for and gives. *@
+<Scoped Session="Session" FileName="@ProjectEdit.FileName" Context="scope">
+    @{
+        JsonObject root = (JsonObject)scope.File.Root;
+        JsonArray projects = JsonEdit.List(root, "projects") ?? [];
+        JsonObject? open = projects.OfType<JsonObject>().FirstOrDefault(project => IdOf(project) == _project) ?? projects.OfType<JsonObject>().FirstOrDefault();
+        ILookup<long, JsonObject> quests = JsonEdit.Objects(root, "quests").ToLookup(quest => JsonEdit.Id(quest, "gameAssetId"));
+    }
+    <div class="side-layout">
+        <nav class="side-list" aria-label="Projects">
+            <div class="tiles"><FieldTile Label="Projects" Path="@(["enabled"])"><JsonField Node="root" Name="enabled" Spec="@(new FieldSpec("Projects", FieldKind.Toggle))" /></FieldTile></div>
+            @foreach (JsonObject project in projects.OfType<JsonObject>())
+            {
+                <button type="button" class="project-link @(project == open ? "on" : null)" @key="IdOf(project)" @onclick="() => _project = IdOf(project)">
+                    <span class="big-icon">@IconOf(project)</span><span><strong>@TitleOf(project)</strong><span class="hint">@LiveEventEdit.State(File(LiveEventEdit.FileName)?.Root, LiveEventEdit.Projects, IdOf(project), JsonEdit.Number(project, "startDate"), JsonEdit.Number(project, "endDate"), DateTimeOffset.UtcNow)</span></span>
+                </button>
+            }
+        </nav>
+        @if (open is not null)
+        {
+            string key = ProjectEdit.Key(open);
+            <article class="side-body" @key="key">
+                <div class="search-bar">
+                    <h2 class="project-title">@IconOf(open) @TitleOf(open)</h2>
+                    <span class="bar-gap"></span>
+                    <ChangeMark List="projects" Entry="open" Restoring="@(Texts is null ? null : () => Restore(open))" />
+                    @if (Texts is not null)
+                    {
+                        <button type="button" title="A copy with what takes items. It shows the same pictures" disabled="@(!ProjectEdit.Steps(open).Any(TakesItems))" @onclick="() => Copy(scope, open)">⧉ Duplicate</button>
+                        <button type="button" class="danger" title="@(IsAwaited(open) ? "Players move into the Outpost with this project. Choose another one in the Outpost tab first" : "Remove this project")" disabled="@IsAwaited(open)" @onclick="() => EditBoth(scope, edit => edit.Remove(open))">🗑 Remove</button>
+                    }
+                </div>
+                <EventNote Session="Session" List="@LiveEventEdit.Projects" Id="IdOf(open)" />
+                <div class="tiles roomy">
+                    <FieldTile Label="Opens" Path="@(["projects", "startDate"])" Wide="true"><DateField Node="open" Name="startDate" Label="Opens" /></FieldTile>
+                    <FieldTile Label="Ends" Path="@(["projects", "endDate"])" Wide="true"><DateField Node="open" Name="endDate" After="startDate" Label="Ends" /></FieldTile>
+                    <FieldTile Label="Kind" Path="@(["projects", "projectType"])" Wide="true"><JsonField Node="open" Name="projectType" Spec="s_kind" /></FieldTile>
+                    <FieldTile Label="Only after" Path="@(["projects", "requirements", "projecRequirements"])" Wide="true">
+                        @if (JsonEdit.Group(open, ProjectEdit.Requirements) is { } needs)
+                        {
+                            <ItemBag Owner="needs" Name="@ProjectEdit.Projects" NoAmount="true" Label="Project" Template="() => new JsonObject()" Things="Others(open)" />
+                        }
+                        else
+                        {
+                            <ThingPicker Things="Others(open)" Label="Project" OnPick="thing => scope.Edit(() => open[ProjectEdit.Requirements] = After(thing.Id))" />
+                        }
+                    </FieldTile>
+                </div>
+                @if (Texts is { } texts)
+                {
+                    <div class="search-bar"><h3>💬 Texts</h3><LanguageBar File="texts" Session="Session" Value="@Language" ValueChanged="language => _language = language" /></div>
+                    <GroupCard Title="Texts of the project" Icon="📝" Wide="true" Folded="true">
+                        <div class="words">
+                            @foreach ((string label, string[] path, int rows) in s_texts)
+                            {
+                                <WordsField @key="label" Session="Session" File="texts" Language="@Language" Path="@([key, .. path])" Label="@label" Rows="rows" Required="@(path is ["title"])" />
+                            }
+                        </div>
+                    </GroupCard>
+                }
+                <div class="search-bar">
+                    <h3>🪜 Steps <span class="count">@ProjectEdit.Steps(open).Count</span></h3><span class="bar-gap"></span>
+                    @if (Texts is not null)
+                    {
+                        <ThingPicker Things="Names.Holdable" Class="primary" Label="New step" Title="What the new step takes" OnPick="@(thing => EditBoth(scope, edit => edit.AddStep(open, thing.Id, "New step")))" />
+                    }
+                </div>
+                @foreach ((JsonObject step, int index) in ProjectEdit.Steps(open).Select((step, index) => (step, index)))
+                {
+                    JsonArray steps = (JsonArray)step.Parent!;
+                    JsonArray goals = JsonEdit.List(step, "goals") ?? [];
+                    <GroupCard @key="JsonEdit.Id(step, IdKey)" Title="@($"{index + 1}. {StepTitle(open, step)}")" Icon="🪜" Wide="true">
+                        <Actions><ListTools List="steps" Entry="step" Movable="true" Copyable="false" Removable="@(Texts is not null && ProjectEdit.Steps(open).Count > 1)" Removing="() => RemoveStep(open, step)" /></Actions>
+                        <ChildContent>
+                            @if (Texts is { } words)
+                            {
+                                <div class="words">
+                                    <WordsField Session="Session" File="words" Language="@Language" Path="@([key, "steps", ProjectEdit.Key(step), "title"])" Label="Title" Required="true" />
+                                    <WordsField Session="Session" File="words" Language="@Language" Path="@([key, "steps", ProjectEdit.Key(step), "description"])" Label="Description" Rows="2" />
+                                </div>
+                            }
+                            @foreach (JsonObject goal in goals.OfType<JsonObject>())
+                            {
+                                <div class="project-goal" @key="JsonEdit.Id(goal, IdKey)">
+                                    <div class="trade-body">
+                                        <div class="trade-side">
+                                            @if (TakesItems(goal))
+                                            {
+                                                <NumberInput Class="@(JsonEdit.Number(goal, "amount") >= 10000 ? "tile-input wide" : "tile-input")" Integer="true" Min="1" Label="How many" Value="@JsonEdit.Number(goal, "amount")" ValueChanged="@(value => scope.Edit(() => JsonEdit.Set(goal, "amount", value ?? 1)))" />
+                                                <span class="times">×</span>
+                                                <IdBag Owner="goal" Name="targetIds" Label="Or" Things="Names.Holdable" />
+                                                @if (JsonEdit.List(goal, "targetIds") is not { Count: > 0 })
+                                                {
+                                                    <span class="missing">⚠️ Needs an item</span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="tile"><span class="tile-icon">📜</span>@QuestCount(goal)</span>
+                                            }
+                                        </div>
+                                        <span class="trade-arrow" aria-hidden="true">➜</span>
+                                        <div class="trade-side gets">@if (JsonEdit.Group(goal, Package) is { } reward)
+                                        {
+                                            <PackageBag Owner="reward" Label="Reward" />
+                                        }</div>
+                                    </div>
+                                    <ListTools List="goals" Entry="goal" Movable="true" Copyable="TakesItems(goal)" Removable="goals.Count > 1" Adapt="copy => JsonEdit.Set(copy, IdKey, NewId())" />
+                                </div>
+                                @foreach (JsonObject quest in (JsonEdit.List(goal, "targetIds") ?? []).SelectMany(id => quests[(long)(JsonEdit.Number(id) ?? 0)]))
+                                {
+                                    long id = JsonEdit.Id(quest, "gameAssetId");
+                                    ILookup<long, JsonObject> parts = JsonEdit.Objects(quest, "questObjectiveNodes").ToLookup(part => JsonEdit.Id(part, "gameAssetId"));
+                                    <GroupCard @key="id" Title="@Names.Of(id).Name" Icon="📜" Wide="true">
+                                        <Actions><ListTools List="(JsonArray)quest.Parent!" Entry="quest" Copyable="false" Removable="false" /></Actions>
+                                        <ChildContent>
+                                            <div class="words">
+                                                <label class="words-field"><span class="field-label">Quest title (English)</span><input class="text-input" value="@JsonEdit.Text(Quests.Of(id), "title")" @onchange="@(args => Quests.Set(id, "title", args.Value as string))" /></label>
+                                                <label class="words-field"><span class="field-label">Quest description (English)</span><textarea rows="2" value="@JsonEdit.Text(Quests.Of(id), "description")" @onchange="@(args => Quests.Set(id, "description", args.Value as string))"></textarea></label>
+                                            </div>
+                                            @foreach (JsonObject part in parts[JsonEdit.Id(quest, "rootObjectiveGameAssetId")])
+                                            {
+                                                <GoalCard Goal="part" Goals="parts" Quest="quest" Texts="Quests.GoalsOf(id)" OnText="change => Quests.SetGoal(id, change.Goal, change.Text)" OnRemoved="() => Quests.RemoveUnused(quest)" />
+                                            }
+                                            @if (JsonEdit.Group(quest, "completeRewardPackage") is { } given)
+                                            {
+                                                <div class="labelled"><span class="field-label">🏁 For completing the quest</span><PackageBag Owner="given" /></div>
+                                            }
+                                            <div class="labelled"><span class="field-label">🗺️ Maps shown</span><IdBag Owner="quest" Name="mapIds" Things="Names.Book.Maps.Select(map => Names.Of(map.Id))" /></div>
+                                            <Internals Node="quest" Path="@(["quests"])" Skip="@s_quest" />
+                                        </ChildContent>
+                                    </GroupCard>
+                                }
+                            }
+                            <div class="labelled"><ThingPicker Things="Names.Holdable" Label="Take something else too" OnPick="thing => scope.Edit(() => Projects.AddGoal(step, thing.Id))" /></div>
+                            @if (JsonEdit.Group(step, Package) is { } whole)
+                            {
+                                <div class="labelled"><span class="field-label">🏁 For finishing the step</span><PackageBag Owner="whole" /></div>
+                            }
+                            <Internals Node="step" Path="@(["projects", "phases", "steps"])" Skip="@s_step" />
+                        </ChildContent>
+                    </GroupCard>
+                }
+                @if (JsonEdit.Group(open, "rewards") is { } last)
+                {
+                    <GroupCard Title="For finishing the project" Icon="🏆" Wide="true" Help="@FieldGuide.Find(scope.File.Name, ["projects", "rewards"])"><PackageBag Owner="last" /></GroupCard>
+                }
+                <Internals Node="open" Path="@(["projects"])" Names="@(["id", "dataAssetId"])" />
+            </article>
+        }
+    </div>
+</Scoped>
+
+@code {
+    private const string IdKey = "id";
+    private const string Package = "rewardPackage";
+
+    private static readonly FieldSpec s_kind = new("Kind", FieldKind.Choice) { Options = [new FieldOption("GENERAL", "General", "🏛️"), new FieldOption("SEASONAL", "Of an event", "🎉")] };
+
+    private static readonly (string Label, string[] Path, int Rows)[] s_texts =
+    [
+        ("Title", ["title"], 1), ("Title once done", ["completedTitle"], 1), ("Below the title", ["description"], 3), ("On its own page", ["longDescription"], 3), ("Once done", ["completedDescription"], 3),
+        ("Title of the page behind the ?", ["about", "title"], 1), ("Page behind the ?", ["about", "description"], 4),
+    ];
+
+    private static readonly string[] s_quest = ["questObjectiveNodes", "completeRewardPackage", "mapIds"];
+    private static readonly string[] s_step = ["goals", Package];
+
+    private long _project;
+    private string _language = TextEdit.English;
+
+    protected override void OnInitialized() => _project = long.TryParse(Navigator.Target, out long id) ? id : 0;
+
+    private ContentFile? Texts => File(ProjectEdit.TextsFileName);
+
+    // A language that was only begun is gone after an undo.
+    private string Language => JsonEdit.Group(Texts?.Root, _language) is null ? TextEdit.English : _language;
+
+    private ProjectEdit Projects => new(Session.Workspace!.Library);
+
+    private QuestWords Quests => new(Session);
+
+    private static long IdOf(JsonObject project) => JsonEdit.Id(project, IdKey);
+
+    private static bool TakesItems(JsonObject node) => node.ContainsKey("goals") ? JsonEdit.Objects(node, "goals").Any(ProjectEdit.TakesItems) : ProjectEdit.TakesItems(node);
+
+    private static string IconOf(JsonObject project) => JsonEdit.Text(project, "projectType") == "SEASONAL" ? "🎉" : "🏛️";
+
+    private static JsonObject After(long project) => new() { ["itemRequirements"] = new JsonArray(), [ProjectEdit.Projects] = new JsonArray(new JsonObject { ["gameAssetId"] = JsonEdit.New(project) }) };
+
+    private static string QuestCount(JsonObject goal)
+    {
+        int quests = JsonEdit.List(goal, "targetIds")?.Count ?? 0;
+        double wanted = JsonEdit.Number(goal, "amount") ?? 0;
+        return wanted >= quests ? quests == 1 ? "Complete this quest" : $"Complete these {quests} quests" : $"Complete {wanted} of these {quests} quests";
+    }
+
+    private string TitleOf(JsonObject project) => Names.Of(IdOf(project)).Name;
+
+    private string StepTitle(JsonObject project, JsonObject step) => TextEdit.Get(Texts?.Root, TextEdit.English, [ProjectEdit.Key(project), "steps", ProjectEdit.Key(step), "title"]) ?? "Step";
+
+    private IEnumerable<GameThing> Others(JsonObject project)
+    {
+        long[] known = [.. JsonEdit.Objects(JsonEdit.Group(project, ProjectEdit.Requirements), ProjectEdit.Projects).Select(needed => JsonEdit.Id(needed, "gameAssetId"))];
+        return ProjectEdit.CanFollow(project).Select(IdOf).Except(known).Select(Names.Of);
+    }
+
+    private bool IsAwaited(JsonObject project) => JsonEdit.Id(File(OutpostEdit.FileName)?.Root, "project") == IdOf(project);
+
+    private long NewId() => OfferEdit.NewId(Session.Workspace!.Library);
+
+    // The projects and their words change together.
+    private void EditBoth(FormScope scope, Action<ProjectEdit> change)
+    {
+        change(Projects);
+        Texts!.Touch();
+        scope.Edited();
+    }
+
+    private void Copy(FormScope scope, JsonObject project) => EditBoth(scope, edit => _project = edit.Copy(project) ?? _project);
+
+    private void RemoveStep(JsonObject project, JsonObject step)
+    {
+        Projects.RemoveStep(project, step);
+        Texts!.Touch();
+    }
+
+    private void Restore(JsonObject project)
+    {
+        Projects.Restore(project);
+        Texts!.Touch();
+    }
+}

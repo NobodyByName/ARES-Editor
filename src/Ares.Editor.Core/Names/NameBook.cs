@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Ares.Editor.Core.Names;
@@ -9,8 +10,15 @@ namespace Ares.Editor.Core.Names;
 /// </summary>
 public sealed class NameBook
 {
+    // The kinds of a cosmetic: a colour or part, a whole one, and a place of a whole one for its parts.
+    private const int PartKind = 0;
+    private const int WholeKind = 1;
+    private const int PlaceKind = 2;
+
     private readonly Dictionary<long, GameThing> _byId = [];
     private readonly Dictionary<string, GameThing> _byName = new(StringComparer.Ordinal);
+    private readonly Dictionary<long, CosmeticParts> _parts = [];
+    private readonly Dictionary<string, List<GameThing>> _skins = new(StringComparer.Ordinal);
 
     private NameBook()
     {
@@ -19,14 +27,26 @@ public sealed class NameBook
     /// <summary>The items a player can own, by name.</summary>
     public IReadOnlyList<GameThing> Items { get; private set; } = [];
 
+    /// <summary>The technical names of the currencies the game's menu knows.</summary>
+    public IReadOnlyList<string> MenuCurrencies { get; private set; } = [];
+
     /// <summary>The cosmetics, by name.</summary>
     public IReadOnlyList<GameThing> Cosmetics { get; private set; } = [];
+
+    /// <summary>The emotes, by name.</summary>
+    public IReadOnlyList<GameThing> Emotes { get; private set; } = [];
+
+    /// <summary>The weapon skins, by name: the unlock that lets a player put one on.</summary>
+    public IReadOnlyList<GameThing> WeaponSkins { get; private set; } = [];
 
     /// <summary>The skills, by name.</summary>
     public IReadOnlyList<GameThing> Skills { get; private set; } = [];
 
     /// <summary>The things quest goals can ask for, by name.</summary>
     public IReadOnlyList<GameThing> Targets { get; private set; } = [];
+
+    /// <summary>The map conditions, by name; their technical name is that of the content files (<c>NightRaid</c>).</summary>
+    public IReadOnlyList<GameThing> Conditions { get; private set; } = [];
 
     /// <summary>The maps: scenario name (<c>TheDam</c>), world name (<c>TheDam_02_P</c>) and asset id.</summary>
     public IReadOnlyList<GameMap> Maps { get; private set; } = [];
@@ -59,8 +79,10 @@ public sealed class NameBook
             tags.TryAdd(Id(row), Strings(row, "tags"));
         }
 
+        book.MenuCurrencies = [.. Rows(directory, "menu-currency.json").Select(row => Text(row, "technicalName") ?? string.Empty)];
         book.ReadItems(directory, names, values, tags);
         book.ReadOthers(directory);
+        book.ReadEmotesAndSkins(directory, names);
         return book;
     }
 
@@ -73,6 +95,16 @@ public sealed class NameBook
     /// <param name="technicalName">The name.</param>
     /// <returns>The thing, or null.</returns>
     public GameThing? Find(string technicalName) => _byName.GetValueOrDefault(technicalName);
+
+    /// <summary>The colours and parts that belong to a cosmetic.</summary>
+    /// <param name="id">The cosmetic's id.</param>
+    /// <returns>The parts; none for anything else.</returns>
+    public CosmeticParts PartsOf(long id) => _parts.GetValueOrDefault(id, CosmeticParts.None);
+
+    /// <summary>The skins a weapon can wear.</summary>
+    /// <param name="weapon">The weapon.</param>
+    /// <returns>The skins themselves, not their unlocks; none for anything else.</returns>
+    public IReadOnlyList<GameThing> SkinsOf(GameThing weapon) => weapon is { TechnicalName: { } name } ? _skins.GetValueOrDefault(name) ?? [] : [];
 
     private void ReadItems(string directory, Dictionary<long, string> names, Dictionary<long, double> values, Dictionary<long, string[]> tags)
     {
@@ -139,18 +171,35 @@ public sealed class NameBook
         return new GameThing(Id(row), technical, Words.Of(technical), ThingKind.Target);
     }
 
+    private static GameThing ConditionOf(JsonElement row)
+    {
+        MapCondition condition = MapConditions.Of((Text(row, "identifier") ?? string.Empty).Split('.')[^1]);
+        return new GameThing(Id(row), condition.Key, condition.Name, ThingKind.Condition);
+    }
+
     private void ReadOthers(string directory)
     {
+        Conditions = [.. Rows(directory, "map-conditions.json").Select(ConditionOf).OrderBy(condition => condition.Name, StringComparer.OrdinalIgnoreCase)];
+        foreach (GameThing condition in Conditions)
+        {
+            Add(condition, byNameToo: false);
+        }
+
         List<GameThing> skills = [.. Rows(directory, "character-skills.json").Select(SkillOf)];
         List<GameThing> cosmetics = [];
-        foreach (JsonElement row in Rows(directory, "cosmetics.json"))
+        JsonElement[] cosmeticRows = Rows(directory, "cosmetics.json");
+        foreach (JsonElement row in cosmeticRows)
         {
             string technical = Text(row, "technicalName") ?? string.Empty;
             string? slot = Strings(row, "tags").FirstOrDefault(tag => tag.StartsWith("Character.Slot.", StringComparison.Ordinal))?["Character.Slot.".Length..];
             string name = Text(row, "displayName") is { Length: > 0 } shown ? shown : Words.Of(technical);
 
-            cosmetics.Add(new GameThing(Id(row), technical, Number(row, "kind") == 0 ? PartName(name, Words.Of(technical), Words.Of(slot ?? string.Empty)) : name, ThingKind.Cosmetic) { Slot = slot });
+            int kind = KindOf(row);
+            cosmetics.Add(new GameThing(Id(row), technical, kind == PartKind ? PartName(name, Words.Of(technical), Words.Of(slot ?? string.Empty)) : name, ThingKind.Cosmetic) { Slot = slot, IsPart = kind is PartKind or PlaceKind });
         }
+
+        ReadParts(cosmeticRows);
+        NameParts(cosmetics);
 
         List<GameThing> targets = [.. Rows(directory, "quest-targets.json").Select(TargetOf)];
         List<GameMap> maps = [];
@@ -184,6 +233,108 @@ public sealed class NameBook
         Targets = [.. targets.OrderBy(target => target.Name, StringComparer.OrdinalIgnoreCase)];
         Maps = maps;
         EnemyTables = tables;
+    }
+
+    private static int KindOf(JsonElement row) => (int)Number(row, "kind");
+
+    // An outfit has places for its colours and parts, and each place lists what fits and what is there at first.
+    private void ReadParts(JsonElement[] cosmetics)
+    {
+        Dictionary<long, JsonElement> places = cosmetics.Where(row => KindOf(row) == PlaceKind).DistinctBy(Id).ToDictionary(Id);
+        foreach (JsonElement row in cosmetics.Where(row => KindOf(row) == WholeKind))
+        {
+            List<long> first = [];
+            List<long> others = [];
+            foreach (JsonElement place in Ids(row, "children").Where(places.ContainsKey).Select(id => places[id]))
+            {
+                long start = place.TryGetProperty("defaultChild", out JsonElement child) && child.ValueKind == JsonValueKind.Number ? child.GetInt64() : 0;
+                foreach (long part in Ids(place, "children"))
+                {
+                    (part == start ? first : others).Add(part);
+                }
+            }
+
+            if (first.Count + others.Count > 0)
+            {
+                _parts[Id(row)] = new CosmeticParts(first, others);
+            }
+        }
+    }
+
+    // A part's technical name starts with that of its outfit, which players know by another name.
+    private void NameParts(List<GameThing> cosmetics)
+    {
+        Dictionary<long, GameThing> wholes = [];
+        foreach (GameThing whole in cosmetics.Where(cosmetic => _parts.ContainsKey(cosmetic.Id)))
+        {
+            CosmeticParts parts = _parts[whole.Id];
+            foreach (long part in parts.First.Concat(parts.Others))
+            {
+                wholes.TryAdd(part, whole);
+            }
+        }
+
+        for (int index = 0; index < cosmetics.Count; index++)
+        {
+            GameThing part = cosmetics[index];
+            if (!wholes.TryGetValue(part.Id, out GameThing? whole) || Bare(whole) is not { Length: > 0 } technical)
+            {
+                continue;
+            }
+
+            // A part the game calls something else than its file does: "Gray (Station Master Color Grey)".
+            int explained = part.Name.IndexOf($" ({technical} ", StringComparison.Ordinal);
+            if (explained > 0)
+            {
+                cosmetics[index] = part with { Name = $"{whole.Name} · {part.Name[..explained]}" };
+            }
+            else if (part.Name.StartsWith(technical, StringComparison.Ordinal))
+            {
+                cosmetics[index] = part with { Name = whole.Name + part.Name[technical.Length..] };
+            }
+        }
+
+        return;
+
+        static string Bare(GameThing whole)
+        {
+            string words = Words.Of(whole.TechnicalName ?? string.Empty);
+            string slot = Words.Of(whole.Slot ?? string.Empty) + " ";
+            return words.StartsWith(slot, StringComparison.OrdinalIgnoreCase) ? words[slot.Length..] : string.Empty;
+        }
+    }
+
+    private static GameThing EmoteOf(JsonElement row)
+    {
+        string technical = Text(row, "technicalName") ?? string.Empty;
+        return new GameThing(Id(row), technical, Words.Of(technical.EndsWith("_00", StringComparison.Ordinal) ? technical[..^3] : technical), ThingKind.Cosmetic) { Slot = "Emote" };
+    }
+
+    private void ReadEmotesAndSkins(string directory, Dictionary<long, string> names)
+    {
+        GameThing[] emotes = [.. Inside(directory, "emotes.json", "emotes").Select(EmoteOf)];
+
+        // The game names a skin only by its stencil.
+        List<GameThing> skins = [];
+        foreach (JsonElement row in Inside(directory, "item-skins.json", "skins"))
+        {
+            string name = names.GetValueOrDefault(Id(row, "recipeAssetId")) is { Length: > 0 } stencil ? stencil : Words.Of(Text(row, "identity") ?? string.Empty);
+            GameThing skin = new(Id(row), Text(row, "technicalName"), name, ThingKind.Cosmetic) { Slot = "WeaponSkin" };
+            Add(skin);
+            skins.Add(skin with { Id = Id(row, "unlockAssetId"), TechnicalName = null });
+            foreach (string weapon in Strings(row, "items"))
+            {
+                (CollectionsMarshal.GetValueRefOrAddDefault(_skins, weapon, out _) ??= []).Add(skin);
+            }
+        }
+
+        foreach (GameThing thing in emotes.Concat(skins))
+        {
+            Add(thing);
+        }
+
+        Emotes = [.. emotes.OrderBy(emote => emote.Name, StringComparer.OrdinalIgnoreCase)];
+        WeaponSkins = [.. skins.Where(skin => skin.Id != 0).OrderBy(skin => skin.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     private void Add(GameThing thing, bool byNameToo = true)
@@ -262,7 +413,16 @@ public sealed class NameBook
         }
     }
 
-    private static long Id(JsonElement row) => row.TryGetProperty("assetId", out JsonElement id) && id.TryGetInt64(out long value) ? value : 0;
+    // The rows of a list inside the objects of a file.
+    private static IEnumerable<JsonElement> Inside(string directory, string file, string list) =>
+        Rows(directory, file).SelectMany(row => row.TryGetProperty(list, out JsonElement entries) && entries.ValueKind == JsonValueKind.Array ? [.. entries.EnumerateArray()] : Array.Empty<JsonElement>());
+
+    private static long Id(JsonElement row) => Id(row, "assetId");
+
+    private static long Id(JsonElement row, string name) => row.TryGetProperty(name, out JsonElement id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out long value) ? value : 0;
+
+    private static IEnumerable<long> Ids(JsonElement row, string name) =>
+        row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Select(entry => entry.GetInt64()) : [];
 
     private static string? Text(JsonElement row, string name) => row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 

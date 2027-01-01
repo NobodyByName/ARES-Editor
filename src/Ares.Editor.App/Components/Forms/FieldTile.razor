@@ -1,0 +1,32 @@
+@* A labelled value, with what the server's guide says about it as its tooltip. *@
+<div class="field-tile @(Wide ? "wide" : null)" title="@(Help ?? FieldGuide.Find(Scope.File.Name, Path))">
+    <span class="field-label"><span>@Label</span></span>
+    @ChildContent
+</div>
+
+@code {
+    /// <summary>The label.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The member names that lead to the value in its file.</summary>
+    [Parameter]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>A tooltip in place of the guide's.</summary>
+    [Parameter]
+    public string? Help { get; set; }
+
+    /// <summary>Whether it takes the room of two.</summary>
+    [Parameter]
+    public bool Wide { get; set; }
+
+    /// <summary>The control.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+}

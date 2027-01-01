@@ -1,18 +1,18 @@
 @* One recipe of a station or of field crafting. *@
-<TradeCard Title="@JsonEdit.Text(Recipe, "title")" Dimmed="@(!JsonEdit.Flag(Recipe, "isVisible", true))">
+<TradeCard Title="@(Name ?? JsonEdit.Text(Recipe, "title"))" Dimmed="@(Dims && !JsonEdit.Flag(Recipe, "isVisible", true))">
     <Badges>
         @foreach (JsonObject required in JsonEdit.Objects(Recipe, "requiredItems"))
         {
             GameThing thing = Scope.Names.Of(JsonEdit.Id(required, "gameAssetId"));
-            <span class="badge" title="Only for players who have this">🔒 @(thing.Kind == ThingKind.Unlock ? "Learned recipe" : thing.Name)</span>
+            <span class="badge" title="Only for players who have this">🔒 @(thing.Kind == ThingKind.Unlock && thing.Name.StartsWith("Recipe: ", StringComparison.Ordinal) ? "Learned recipe" : thing.Name)</span>
         }
     </Badges>
     <Tools>
         <button type="button" class="quiet" title="Name, visibility, unlock" @onclick="() => _open = !_open">⚙️</button>
         <ListTools List="List" Entry="Recipe" Movable="true" Adapt="copy => JsonEdit.Set(copy, OfferId, OfferEdit.NewId(Scope.Session.Workspace!.Library))" />
     </Tools>
-    <Gives><ItemBag Owner="Recipe" Name="cost" Label="Cost" /></Gives>
-    <Gets><ItemBag Owner="Recipe" Name="rewards" Label="Result" Required="true" /></Gets>
+    <Gives><ItemBag Owner="Recipe" Name="cost" Label="Cost" Things="Costs" /></Gives>
+    <Gets><ItemBag Owner="Recipe" Name="rewards" Label="Result" Required="true" Things="Results" /></Gets>
     <ChildContent>
         @if (_open)
         {
@@ -50,6 +50,22 @@
     /// <summary>What a recipe can need: learned recipes and stations.</summary>
     [Parameter]
     public IReadOnlyList<GameThing> Needs { get; set; } = [];
+
+    /// <summary>What to call it, in place of its title.</summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>What it can cost; every item by default.</summary>
+    [Parameter]
+    public IEnumerable<GameThing>? Costs { get; set; }
+
+    /// <summary>What it can make; every item by default.</summary>
+    [Parameter]
+    public IEnumerable<GameThing>? Results { get; set; }
+
+    /// <summary>Whether to grey it out when the file does not show it.</summary>
+    [Parameter]
+    public bool Dims { get; set; } = true;
 
     /// <summary>The file edited.</summary>
     [CascadingParameter]

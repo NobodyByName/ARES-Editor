@@ -1,0 +1,52 @@
+@* One parameter of what a goal of a quest or a Trial asks for, with the control that suits it. *@
+@if (Value is "true" or "false")
+{
+    <span class="inline-field">@GoalWords.Parameter(Name) <Toggle Value="@(Value == "true")" Label="@Name" ValueChanged="@(on => ValueChanged.InvokeAsync(on ? "true" : "false"))" /></span>
+}
+else if (Name == GoalWords.EnemyKind)
+{
+    <select aria-label="Whom it counts on" title="Whom it counts on" value="@Value" @onchange="args => ValueChanged.InvokeAsync(args.Value as string ?? Value)">
+        @foreach ((string enemy, string title) in GoalWords.Enemies)
+        {
+            <option value="@enemy">@title</option>
+        }
+    </select>
+}
+else if (!GoalWords.IsNumber(Name))
+{
+    long target = long.TryParse(Value, out long id) ? id : 0;
+    GameThing thing = Scope.Names.OfGoal(target);
+    <ThingPicker Things="Offered" Class="tile-button" Title="@(thing is { Kind: ThingKind.Group, TechnicalName: null } ? $"{GoalWords.Parameter(Name)}\nA group of ARCs, items or parts the editor does not know" : GoalWords.Parameter(Name))"
+                 OnPick="picked => ValueChanged.InvokeAsync(picked.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))"><ItemTile Thing="thing" /></ThingPicker>
+}
+else
+{
+    <label class="inline-field">@GoalWords.Parameter(Name) <input class="text-input" value="@Value" spellcheck="false" aria-label="@Name" @onchange="args => ValueChanged.InvokeAsync(args.Value as string ?? string.Empty)" /></label>
+}
+
+@code {
+    /// <summary>Its name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Its value.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Called with a new value.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private IEnumerable<GameThing> Offered => Name switch
+    {
+        GoalWords.Item => Scope.Names.GoalItems,
+        GoalWords.Part => QuestGroups.Parts,
+        _ => Scope.Names.GoalTargets,
+    };
+}

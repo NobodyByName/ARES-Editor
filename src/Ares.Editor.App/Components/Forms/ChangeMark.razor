@@ -1,0 +1,47 @@
+@* What the operator did to an entry of a list with a key: added it, or changed it, with a way back. *@
+@if (Scope.File.Lists.Key(List) is not null)
+{
+    if (Scope.File.ShippedOf(Entry) is not JsonObject shipped)
+    {
+        <span class="mine" title="You added this">✨ New</span>
+    }
+    else if (AsNow(shipped) is var before && !JsonNode.DeepEquals(before, Entry))
+    {
+        <button type="button" class="quiet mine" title="You changed this. Click to go back to the shipped version" @onclick="() => Scope.Edit(Restoring ?? (() => List[List.IndexOf(Entry)] = before))">✎ Changed ↩</button>
+    }
+}
+
+@code {
+    /// <summary>The list.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonArray List { get; set; } = null!;
+
+    /// <summary>The entry.</summary>
+    [Parameter]
+    [EditorRequired]
+    public JsonObject Entry { get; set; } = null!;
+
+    /// <summary>A member that follows from the entry's place, so it is no change and stays.</summary>
+    [Parameter]
+    public string? Keep { get; set; }
+
+    /// <summary>Goes back to the shipped version, in place of only putting it back into the list.</summary>
+    [Parameter]
+    public Action? Restoring { get; set; }
+
+    /// <summary>The file edited.</summary>
+    [CascadingParameter]
+    public FormScope Scope { get; set; } = null!;
+
+    private JsonNode AsNow(JsonObject shipped)
+    {
+        JsonNode before = shipped.DeepClone();
+        if (Keep is not null && Entry[Keep] is { } kept)
+        {
+            before[Keep] = kept.DeepClone();
+        }
+
+        return before;
+    }
+}
