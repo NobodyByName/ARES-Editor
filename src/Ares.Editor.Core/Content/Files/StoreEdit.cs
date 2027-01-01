@@ -224,6 +224,21 @@ public static class StoreEdit
         }
     }
 
+    /// <summary>
+    /// Whether a section is a row with a title of its own, also while its English one is empty: the server refuses a title in another
+    /// language without it, so the row must still show what is missing.
+    /// </summary>
+    /// <param name="library">The content files.</param>
+    /// <param name="section">The section.</param>
+    /// <returns>True if some language has or shipped with a title for it, or the operator added it.</returns>
+    public static bool IsRow(ContentLibrary library, JsonObject section)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ContentFile texts = library.Require(TextsFileName);
+        return library.Require(FileName).ShippedOf(section) is null
+            || new[] { texts.Root, texts.Shipped }.SelectMany(file => (JsonObject)file).Any(language => (language.Value as JsonObject)?.ContainsKey(Key(section)) == true);
+    }
+
     /// <summary>How the titles name a section.</summary>
     /// <param name="section">The section.</param>
     /// <returns>Its id.</returns>

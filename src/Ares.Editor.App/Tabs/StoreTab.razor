@@ -116,7 +116,7 @@
     {
         JsonArray sections = JsonEdit.List(page, "sections") ?? [];
         ContentFile? texts = File(StoreEdit.TextsFileName);
-        bool rows = texts is not null && sections.OfType<JsonObject>().Any(section => Title(texts, section) is not null);
+        bool rows = sections.OfType<JsonObject>().Any(IsRow);
         GameThing[] all = [.. products.Select(ThingOf)];
         @if (rows)
         {
@@ -130,14 +130,15 @@
         {
             IReadOnlyList<JsonObject> entries = StoreEdit.InOrder(section);
             JsonArray places = JsonEdit.List(section, "entries") ?? [];
-            string? title = Title(texts, section);
-            <GroupCard @key="StoreEdit.Key(section)" Title="@(title ?? (sections.Count > 1 ? $"Part {index + 1} of the page" : "Products of the page"))" Icon="@(title is null ? "📋" : "🧱")" Note="@($"{entries.Count}")" Wide="true">
-                <Actions>@if (title is not null)
+            string? title = TextEdit.Get(texts?.Root, TextEdit.English, [StoreEdit.Key(section)]);
+            bool row = IsRow(section);
+            <GroupCard @key="StoreEdit.Key(section)" Title="@(title ?? (sections.Count > 1 ? $"Part {index + 1} of the page" : "Products of the page"))" Icon="@(row ? "🧱" : "📋")" Note="@($"{entries.Count}")" Wide="true">
+                <Actions>@if (row)
                 {
                     <ListTools List="sections" Entry="section" Movable="true" Copyable="false" Removing="() => RemoveRow(section, texts!)" />
                 }</Actions>
                 <ChildContent>
-                    @if (title is not null)
+                    @if (row)
                     {
                         <div class="words"><WordsField Session="Session" File="texts!" Language="@LanguageOf(texts!)" Path="@([StoreEdit.Key(section)])" Label="Title" Required="true" /></div>
                     }
@@ -228,7 +229,7 @@
         (_kind, _query, _open) = (Everything, JsonEdit.Text(product, "name") ?? string.Empty, IdOf(product));
     }
 
-    private static string? Title(ContentFile? texts, JsonObject section) => TextEdit.Get(texts?.Root, TextEdit.English, [StoreEdit.Key(section)]);
+    private bool IsRow(JsonObject section) => File(StoreEdit.TextsFileName) is not null && StoreEdit.IsRow(Library, section);
 
     // A language that was only begun is gone after an undo.
     private string LanguageOf(ContentFile texts) => JsonEdit.Group(texts.Root, _language) is null ? TextEdit.English : _language;

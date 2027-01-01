@@ -113,6 +113,27 @@ public sealed class StoreEditTests : IDisposable
         Saves(texts);
     }
 
+    [Fact]
+    public void A_row_stays_one_while_its_English_title_is_empty()
+    {
+        ContentLibrary library = Library();
+        ContentFile file = library.Require(StoreEdit.FileName);
+        JsonObject titles = (JsonObject)library.Require(StoreEdit.TextsFileName).Root;
+        JsonObject page = StoreEdit.Pages(file.Root).Last();
+        StoreEdit.AddRow(library, page, "MINE");
+        JsonObject[] rows = [.. JsonEdit.Objects(page, "sections")];
+
+        foreach (JsonObject row in rows)
+        {
+            TextEdit.Set(titles, "en", [StoreEdit.Key(row)], string.Empty);
+        }
+
+        Assert.All(rows, row => Assert.True(StoreEdit.IsRow(library, row)));
+        TextEdit.Set(titles, "pt-BR", ["200"], string.Empty);
+        Assert.True(StoreEdit.IsRow(library, rows[0]));
+        Assert.False(StoreEdit.IsRow(library, Section(file, 0)));
+    }
+
     private static long Id(JsonObject node) => JsonEdit.Id(node, "productId");
 
     private static JsonObject Product(ContentFile file, long id) => StoreEdit.Products(file.Root).Single(product => Id(product) == id);
