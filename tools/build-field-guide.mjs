@@ -61,7 +61,7 @@ const sources = {
   'cosmetics-seed.json': ['players', ['Starting cosmetics']],
   'downed-flare.json': ['players', ['Downed flare']],
   'carrying.json': ['players', ['Carried objects']],
-  'mines.json': ['players', ['Mines']],
+  'mines.json': ['players', ['Mines and traps']],
   'bull-rush.json': ['players', ['Bull Rush']],
   'augment-skills.json': ['players', ['Augment skills']],
   'grappling-hook.json': ['players', ['Grappling Hook']],

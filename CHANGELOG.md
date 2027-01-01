@@ -13,7 +13,7 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
   copy.
 - **Outpost:** what rooms, furniture and designs cost, what each room opens, and what stands in the first room.
 - **Store:** products, bundles and their prices, the rows of each page with their titles, and until when something is sold.
-  One switch takes away the packs of Raider Tokens for coins.
+  One switch also sells the packs of Raider Tokens, for coins.
 - **Live events:** switch one on or off, or give it dates, and say which Reward Passes and projects belong to it. Their own
   tabs say when an event decides instead of their dates.
 - **Trials:** which ones each week has, what they ask for, the points for their stars, what stars give, the ranks and their
@@ -25,6 +25,11 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
 
 - Your changes to the files of the Reward Passes, projects, the Outpost, stencils, feats and the Codex are read entry by
   entry, as ARES-Host does. Before, a file that changed one entry seemed to take out all others.
+- **Slot counts of the stash and the loadout can't be changed any more.** The game knows how many slots each container has
+  and shows a stash with any other number empty. Nothing was deleted: press "Back to" in the Stash tab (or at the container
+  in the Loadout tab), save and restart ARES-Host, and the items show again.
+- "Bigger size" only offers containers whose real size is known. The normal stash already uses all of them. If you added
+  one to it before, remove it with 🗑: ARES-Host refuses it now, and accounts that bought it get the largest size left.
 
 ## 2026122801
 

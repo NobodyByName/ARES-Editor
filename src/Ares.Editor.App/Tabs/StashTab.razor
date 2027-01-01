@@ -18,12 +18,17 @@
                 {
                     JsonObject size = sizes[index];
                     JsonObject config = JsonEdit.Group(size, "slotConfig")!;
+                    double slots = StashEdit.Slots(size);
                     <div class="stair" @key="size">
                         <span class="ladder-step">@(index + 1)</span>
-                        <span class="stair-size">
-                            <NumberInput Class="tile-input" Integer="true" Min="0" Label="Slots" Value="StashEdit.Slots(size)" ValueChanged="value => scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, value ?? 0))" /> <span class="unit">slots</span>
+                        <span class="stair-size" title="The game knows how many slots this container has. With any other number it shows the stash empty.">
+                            @slots <span class="unit">slots</span>
+                            @if (StashEdit.GameSlots(size, shipped) is { } game && game != slots)
+                            {
+                                <button type="button" class="quiet" @onclick="() => scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, game))">↺ Back to @game</button>
+                            }
                         </span>
-                        <span class="bar" style="--share:@Looks.Css(StashEdit.Slots(size) / most * 100)%"></span>
+                        <span class="bar" style="--share:@Looks.Css(slots / most * 100)%"></span>
                         @if (index < sizes.Count - 1)
                         {
                             <span class="stair-cost" title="What the next size costs"><span class="hint">Next:</span><CostEditor Holder="@(JsonEdit.Group(size, "upgrade")!)" Most="1" /></span>
@@ -34,7 +39,7 @@
                                 <span class="badge">🏁 Largest</span>
                                 @if (stash.CanRemoveLast(shipped))
                                 {
-                                    <button type="button" class="quiet remove" title="Remove this size. Accounts that already bought it stop loading" @onclick="() => scope.Edit(() => stash.RemoveLast(shipped))">🗑</button>
+                                    <button type="button" class="quiet remove" title="Remove this size. Accounts that already bought it keep their items" @onclick="() => scope.Edit(() => stash.RemoveLast(shipped))">🗑</button>
                                 }
                             </span>
                         }

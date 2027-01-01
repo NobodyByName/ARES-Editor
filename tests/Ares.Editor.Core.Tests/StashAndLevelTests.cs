@@ -8,59 +8,64 @@ namespace Ares.Editor.Core.Tests;
 public sealed class StashAndLevelTests
 {
     [Fact]
-    public void A_new_stash_size_continues_the_slots_and_the_price()
+    public void The_bonus_stash_goes_on_with_its_own_unused_size_at_a_higher_price()
     {
         JsonObject root = Stash();
         JsonObject shipped = Stash();
-        StashEdit stash = StashEdit.Main(root);
-        Assert.Equal((3, 1, false), (stash.Sizes().Count, stash.Spare(), stash.CanRemoveLast(shipped)));
-
-        Assert.True(stash.Add());
-
-        Assert.Equal([64, 88, 112, 136], stash.Sizes().Select(StashEdit.Slots));
-        JsonObject added = stash.Sizes()[^1];
-        Assert.Equal((13, 3, false), (JsonEdit.Id(added, "gameAssetId"), JsonEdit.Number(added, "qualityLevel"), added.ContainsKey("upgrade")));
-        JsonObject upgrade = (JsonObject)stash.Sizes()[2]["upgrade"]!;
-        Assert.Equal(20000, JsonEdit.Number(upgrade["cost"]!["itemAmounts"]![0], "amount"));
-        Assert.Equal(20000, JsonEdit.Number(upgrade["costPackage"]!["costItems"]![0], "amount"));
-        Assert.False(stash.Add());
-
-        stash.RemoveLast(shipped);
-        Assert.True(JsonNode.DeepEquals(shipped, root));
-        stash.RemoveLast(shipped);
-        Assert.True(JsonNode.DeepEquals(shipped, root));
-    }
-
-    [Fact]
-    public void The_bonus_stash_goes_on_with_its_own_unused_sizes()
-    {
-        JsonObject root = Stash();
         StashEdit bonus = StashEdit.Bonus(root);
+        Assert.Equal((2, 1, false), (bonus.Sizes().Count, bonus.Spare(), bonus.CanRemoveLast(shipped)));
 
         Assert.True(bonus.Add());
 
         Assert.Equal([0, 12, 24], bonus.Sizes().Select(StashEdit.Slots));
         Assert.Equal(75, JsonEdit.Number(bonus.Sizes()[1]["upgrade"]!["cost"], "value"));
-        Assert.Equal(1, StashEdit.Main(root).Spare());
-        bonus.RemoveLast(Stash());
+        Assert.False(bonus.Add());
+
+        bonus.RemoveLast(shipped);
+        Assert.True(JsonNode.DeepEquals(shipped, root));
+        bonus.RemoveLast(shipped);
+        Assert.True(JsonNode.DeepEquals(shipped, root));
+    }
+
+    [Fact]
+    public void A_container_of_unknown_size_is_no_stash_size()
+    {
+        JsonObject root = Stash();
+        StashEdit stash = StashEdit.Main(root);
+
+        Assert.Equal(0, stash.Spare());
+        Assert.False(stash.Add());
         Assert.True(JsonNode.DeepEquals(Stash(), root));
+    }
+
+    [Fact]
+    public void A_changed_size_still_knows_the_slots_of_the_game()
+    {
+        JsonObject root = Stash();
+        JsonObject size = StashEdit.Main(root).Sizes()[1];
+        JsonEdit.Set(JsonEdit.Group(size, "slotConfig")!, StashEdit.SlotCount, 500);
+
+        Assert.Equal((500, 88), (StashEdit.Slots(size), StashEdit.GameSlots(size, Stash())));
+        JsonEdit.Set(size, "gameAssetId", 99);
+        Assert.Null(StashEdit.GameSlots(size, Stash()));
     }
 
     [Fact]
     public void Every_spare_container_of_the_shipped_stash_can_become_a_size()
     {
         JsonObject root = (JsonObject)JsonNode.Parse(File.ReadAllText(RealData.ContentFile("stash.json")))!;
-        StashEdit stash = StashEdit.Main(root);
-        int spare = stash.Spare();
-        int before = stash.Sizes().Count;
+        StashEdit bonus = StashEdit.Bonus(root);
+        int spare = bonus.Spare();
+        int before = bonus.Sizes().Count;
 
-        while (stash.Add())
+        while (bonus.Add())
         {
-            Assert.True(StashEdit.Slots(stash.Sizes()[^1]) > StashEdit.Slots(stash.Sizes()[^2]));
+            Assert.True(StashEdit.Slots(bonus.Sizes()[^1]) > StashEdit.Slots(bonus.Sizes()[^2]));
         }
 
         Assert.True(spare > 0);
-        Assert.Equal((before + spare, 0), (stash.Sizes().Count, stash.Spare()));
+        Assert.Equal((before + spare, 0), (bonus.Sizes().Count, bonus.Spare()));
+        Assert.Equal(0, StashEdit.Main(root).Spare());
     }
 
     [Theory]
