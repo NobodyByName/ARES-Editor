@@ -38,10 +38,11 @@ public sealed record ContainerItem(string TechnicalName, string? DisplayName, in
     }
 
     /// <summary>
-    /// The items the default loot roll draws from, by usable index, as ARES-Server's <c>LoadoutDefinitions.PlainItems</c>
-    /// selects them: the supported items without child slots outside the categories with gameplay of their own.
+    /// The items the default loot roll draws from, by usable index: every container item, and the plain ones among them
+    /// (the same instances) as ARES-Server's <c>LoadoutDefinitions.PlainItems</c> selects them: the supported items without
+    /// child slots outside the categories with gameplay of their own.
     /// </summary>
-    internal static List<RollItem> SelectPlain(List<UsableItemRow> catalogue, List<ItemValueRow> values)
+    internal static (List<RollItem> Plain, List<RollItem> All) SelectRolled(List<UsableItemRow> catalogue, List<ItemValueRow> values, List<FirearmRow> firearms)
     {
         Dictionary<long, string> names = [];
         foreach (ItemValueRow value in values)
@@ -49,9 +50,20 @@ public sealed record ContainerItem(string TechnicalName, string? DisplayName, in
             names.TryAdd(value.AssetId, value.Name);
         }
 
-        return [.. catalogue.Where(IsPlain).OrderBy(item => item.UsableIndex)
-            .Select(item => new RollItem(item.TechnicalName, names.GetValueOrDefault(item.AssetId), item.MaxStack, item.DropTags ?? [],
-                [.. (item.LootPlacements ?? []).Select(placement => new ItemPlacement(placement.SocketTag, placement.ExcludeTags))], item.LootAvoidGroups ?? []))];
+        Dictionary<string, string?> ammunition = new(StringComparer.Ordinal);
+        foreach (FirearmRow firearm in firearms)
+        {
+            ammunition.TryAdd(firearm.ItemClass, firearm.AmmoType);
+        }
+
+        (UsableItemRow Row, RollItem Item)[] items =
+        [
+            .. catalogue.Where(IsContainerItem).OrderBy(item => item.UsableIndex)
+                .Select(item => (item, new RollItem(item.TechnicalName, names.GetValueOrDefault(item.AssetId), item.MaxStack, item.DropTags ?? [],
+                    [.. (item.LootPlacements ?? []).Select(placement => new ItemPlacement(placement.SocketTag, placement.ExcludeTags))], item.LootAvoidGroups ?? [],
+                    item.ItemClass is { } itemClass ? ammunition.GetValueOrDefault(itemClass) : null))),
+        ];
+        return ([.. items.Where(entry => IsPlain(entry.Row)).Select(entry => entry.Item)], [.. items.Select(entry => entry.Item)]);
     }
 
     private static bool IsContainerItem(UsableItemRow item) => item.Category is Launcher or Rifle or Armor || IsPlain(item);

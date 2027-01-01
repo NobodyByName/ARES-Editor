@@ -14,6 +14,7 @@ public sealed class EditorGameData
     private const string ManifestFile = "manifest.json";
     private const string ContainerTypesFile = "loot-container-types.json";
     private const string UsableItemsFile = "usable-items.json";
+    private const string FirearmsFile = "firearms.json";
     private const string ItemValuesFile = "item-values.json";
     private const string ValueTablesFile = "static-value-loot-tables.json";
     private const string ContainerClassesFile = "loot-container-classes.json";
@@ -64,7 +65,7 @@ public sealed class EditorGameData
     /// <summary>The items a loot rule can put in a container, by usable index.</summary>
     public IReadOnlyList<ContainerItem> ContainerItems { get; }
 
-    /// <summary>What the default loot roll reads: the plain items, value loot tables and slot counts.</summary>
+    /// <summary>What the default loot roll reads: the items it draws from, value loot tables and slot counts.</summary>
     public RollData Roll { get; }
 
     /// <summary>The loot containers of each map the manifest lists, ordered by map name.</summary>
@@ -110,7 +111,8 @@ public sealed class EditorGameData
             slots.TryAdd(row.Container.Class, row.SlotCount);
         }
 
-        return new RollData(ContainerItem.SelectPlain(catalogue, values),
+        (List<RollItem> plain, List<RollItem> items) = ContainerItem.SelectRolled(catalogue, values, Read(directory, FirearmsFile, GameDataJson.Default.ListFirearmRow));
+        return new RollData(plain, items,
             [.. tables.Select(table => new ValueTable(table.Name, [.. table.Entries.Select(entry => Entry(table.Name, entry))]))], slots);
 
         static ValueTableEntry Entry(string table, ValueTableEntryRow row)

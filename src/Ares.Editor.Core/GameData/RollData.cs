@@ -11,8 +11,8 @@ public readonly record struct CountRange(int Min, int Max);
 public sealed record ItemPlacement(string SocketTag, IReadOnlyList<string> ExcludeTags);
 
 /// <summary>
-/// An item the default loot roll may put in a container or on a loose item socket: ARES-Server's
-/// <c>LoadoutDefinitions.PlainItems</c>, with the members of <c>ItemDefinition</c> the roll reads.
+/// An item the default loot roll may put in a container or on a loose item socket, with the members of ARES-Server's
+/// <c>ItemDefinition</c> the roll reads.
 /// </summary>
 /// <param name="TechnicalName">The item's technical name (<c>DA_Item_…</c>).</param>
 /// <param name="DisplayName">The item's in-game name, or null when the item value cache has none.</param>
@@ -20,13 +20,15 @@ public sealed record ItemPlacement(string SocketTag, IReadOnlyList<string> Exclu
 /// <param name="DropTags">Its drop tags (<c>Item.Drop.*</c>).</param>
 /// <param name="Placements">The container tags it may spawn under.</param>
 /// <param name="AvoidGroups">Drop tags it never shares a container with.</param>
+/// <param name="Ammunition">Technical name of the ammunition a weapon loads, or null for an item that loads none.</param>
 public sealed record RollItem(
     string TechnicalName,
     string? DisplayName,
     int MaxStack,
     IReadOnlyList<string> DropTags,
     IReadOnlyList<ItemPlacement> Placements,
-    IReadOnlyList<string> AvoidGroups)
+    IReadOnlyList<string> AvoidGroups,
+    string? Ammunition = null)
 {
     /// <summary>The in-game name, else the technical name.</summary>
     public string Label => DisplayName ?? TechnicalName;
@@ -61,11 +63,13 @@ public sealed record ValueTable(string Name, IReadOnlyList<ValueTableEntry> Entr
 public readonly record struct TargetStacks(int Target, double Weight);
 
 /// <summary>What the default loot roll reads from the game data.</summary>
-/// <param name="Items">The plain items, by usable index.</param>
+/// <param name="Items">The plain items (ARES-Server <c>LoadoutDefinitions.PlainItems</c>), by usable index.</param>
+/// <param name="ContainerItems">The plain items and every weapon and shield (<c>LoadoutDefinitions.ContainerItems</c>), which type pools and the extra stack draw from.</param>
 /// <param name="ValueTables">The value loot tables.</param>
 /// <param name="SlotCounts">Slots of each container class that decodes, by class path.</param>
 public sealed record RollData(
     IReadOnlyList<RollItem> Items,
+    IReadOnlyList<RollItem> ContainerItems,
     IReadOnlyList<ValueTable> ValueTables,
     IReadOnlyDictionary<string, int> SlotCounts)
 {

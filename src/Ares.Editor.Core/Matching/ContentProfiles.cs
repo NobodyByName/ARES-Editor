@@ -251,7 +251,6 @@ public static class ContentProfiles
             return problems;
         }
 
-        HashSet<string> items = new(data.Items.Select(item => item.TechnicalName), StringComparer.Ordinal);
         HashSet<string> tiers = new(contents.Tiers.Select(tier => tier.Name), StringComparer.Ordinal);
         HashSet<string> names = new(StringComparer.Ordinal);
         HashSet<string> tags = new(StringComparer.OrdinalIgnoreCase);
@@ -299,18 +298,19 @@ public static class ContentProfiles
                 }
             }
 
-            foreach (LootMatch match in (profile.Only ?? (IEnumerable<LootMatch>)[]).Concat(profile.Weights ?? (IEnumerable<LootMatch>)[])
-                .Concat(profile.Additions ?? (IEnumerable<LootMatch>)[]))
+            // Only and weights also reach the weapons of type pools and the extra stack; an addition brings plain items alone.
+            foreach ((LootMatch match, IReadOnlyList<RollItem> offered) in (profile.Only ?? (IEnumerable<LootMatch>)[]).Concat(profile.Weights ?? (IEnumerable<LootMatch>)[])
+                .Select(match => (match, data.ContainerItems)).Concat((profile.Additions ?? (IEnumerable<LootMatch>)[]).Select(match => (match, data.Items))))
             {
                 if ((match.DropTag is null) == (match.Item is null))
                 {
                     Add("a match needs exactly one of dropTag and item");
                 }
-                else if (match.Item is { } item && !items.Contains(item))
+                else if (match.Item is { } item && !offered.Any(entry => string.Equals(entry.TechnicalName, item, StringComparison.Ordinal)))
                 {
                     Add($"no item the roll draws from is named {item}");
                 }
-                else if (match.DropTag is { } dropTag && !data.Items.Any(entry => entry.DropTags.Any(carried => LootMatching.IsTagOrBelow(carried, dropTag))))
+                else if (match.DropTag is { } dropTag && !offered.Any(entry => entry.DropTags.Any(carried => LootMatching.IsTagOrBelow(carried, dropTag))))
                 {
                     Add($"no item carries the drop tag {dropTag}");
                 }

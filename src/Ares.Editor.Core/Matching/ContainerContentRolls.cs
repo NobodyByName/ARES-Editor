@@ -8,7 +8,7 @@ namespace Ares.Editor.Core.Matching;
 /// <param name="Item">The item's technical name.</param>
 /// <param name="Label">The item's in-game name, else its technical name.</param>
 /// <param name="Amount">Items in the stack.</param>
-/// <param name="Group">What it came from: the tier, the type pool entry's drop tag or item, the extra stack or the rule list.</param>
+/// <param name="Group">What it came from: the tier, the type pool entry's drop tag or item, a weapon of such an entry, the extra stack or the rule list.</param>
 /// <param name="Added">Whether a contents profile's <c>add</c> brought the item.</param>
 public sealed record RolledStack(string Item, string Label, int Amount, string Group, bool Added = false);
 
@@ -22,9 +22,11 @@ public sealed record RolledContents(string? Pool, IReadOnlyList<RolledStack> Sta
 /// so the editor can estimate what the server puts in a container: a type pool draws its stacks from its entries; a
 /// table pool draws 2 or 3 stacks (or its own range) from the items its value tables select whose placement list accepts
 /// the container's tag, one of the first stack's tier first, then by tier weight scaled by the area's loot value, never
-/// an item twice nor next to an item of a group either avoids; then maybe the extra stack. The contents profiles of the
-/// container's tag chain and class (<see cref="ContentProfiles"/>) add, filter and weight the items and change the
-/// number of stacks, the tiers and the extra stack. It reads the current (possibly unsaved) <c>loot-contents.json</c>.
+/// an item twice nor next to an item of a group either avoids; then maybe the extra stack. Type pools and the extra stack
+/// also draw weapons and shields, and an entry with <c>ammo</c> keeps the avoid groups too and puts a weapon's ammunition
+/// in a slot of its own. The contents profiles of the container's tag chain and class (<see cref="ContentProfiles"/>) add,
+/// filter and weight the items and change the number of stacks, the tiers and the extra stack. It reads the current
+/// (possibly unsaved) <c>loot-contents.json</c>.
 /// </summary>
 public sealed class ContainerContentRolls
 {
@@ -34,9 +36,16 @@ public sealed class ContainerContentRolls
     // The group name of a type pool's stacks that a profile's add gave, before the match.
     private const string AddedGroup = "Added";
 
+    // The group name of the ammunition a weapon brings, before the drop tag of the weapon's entry.
+    private const string AmmunitionGroup = "Ammunition";
+
     private readonly RollData _data;
     private readonly LootContentsDocument _contents;
     private readonly RollItem[] _items;
+
+    // With weapons and shields: what the entries of type pools and the extra stack offer by drop tag.
+    private readonly RollItem[] _containerItems;
+    private readonly Dictionary<string, RollItem> _itemsByName;
     private readonly TargetStacks[] _targets;
     private readonly int _firstTier;
     private readonly Dictionary<RollItem, HashSet<string>> _dropTagGroups;
@@ -57,7 +66,9 @@ public sealed class ContainerContentRolls
         _firstTier = contents.FirstStackTier is { } first ? tiers.FindIndex(tier => tier.Name == first) : -1;
         _targets = [.. contents.TargetStacks.Select(target => new TargetStacks(target.Target, target.Weight))];
         _items = Allowed(data.Items, contents.ExcludedDropTags);
-        _dropTagGroups = _items.ToDictionary<RollItem, RollItem, HashSet<string>>(item => item, item => new HashSet<string>(item.DropTags.SelectMany(TagAndParents), StringComparer.OrdinalIgnoreCase),
+        _containerItems = Allowed(data.ContainerItems, contents.ExcludedDropTags);
+        _itemsByName = data.ContainerItems.ToDictionary(item => item.TechnicalName, StringComparer.Ordinal);
+        _dropTagGroups = data.ContainerItems.ToDictionary<RollItem, RollItem, HashSet<string>>(item => item, item => new HashSet<string>(item.DropTags.SelectMany(TagAndParents), StringComparer.OrdinalIgnoreCase),
             ReferenceEqualityComparer.Instance);
         foreach (LootTablePool pool in contents.TablePools)
         {
@@ -148,16 +159,15 @@ public sealed class ContainerContentRolls
             List<RollItem> present = [];
             CountRange range = prepared.Profile.Stacks?.Value ?? new CountRange(type.Stacks.Min, type.Stacks.Max);
             int target = Math.Min(Uniform(range, random), slotCount);
-            while (stacks.Count < target && Draw(prepared.Entries, present, false, random) is { } stack)
+            bool drew = true;
+            while (drew && stacks.Count < target)
             {
-                stacks.Add(stack.Stack);
-                present.Add(stack.Item);
+                drew = Draw(prepared.Entries, stacks, present, slotCount, false, random);
             }
 
-            if (prepared.Profile.SetsExtraStack && stacks.Count < slotCount && random.NextDouble() < prepared.ExtraChance
-                && Draw(prepared.ExtraEntries, present, true, random) is { } extra)
+            if (prepared.Profile.SetsExtraStack)
             {
-                stacks.Add(extra.Stack with { Group = $"{ExtraGroup}: {extra.Stack.Group}" });
+                AddExtraStack(prepared, stacks, present, slotCount, random);
             }
 
             return new RolledContents(type.Name, stacks);
@@ -195,10 +205,9 @@ public sealed class ContainerContentRolls
             available.RemoveAll(entry => !Fits(entry.Item, picked.Item));
         }
 
-        if ((pool.Pool.ExtraStack || prepared.Profile.SetsExtraStack) && drawn.Count < slotCount && random.NextDouble() < prepared.ExtraChance
-            && Draw(prepared.ExtraEntries, held, true, random) is { } extraStack)
+        if (pool.Pool.ExtraStack || prepared.Profile.SetsExtraStack)
         {
-            drawn.Add(extraStack.Stack with { Group = $"{ExtraGroup}: {extraStack.Stack.Group}" });
+            AddExtraStack(prepared, drawn, held, slotCount, random);
         }
 
         return new RolledContents(pool.Pool.Name, drawn);
@@ -234,19 +243,30 @@ public sealed class ContainerContentRolls
         _contents.TypePools.FirstOrDefault(pool => pool.Classes.Contains(containerClass, StringComparer.Ordinal))
         ?? (containerTag is null ? null : _contents.TypePools.FirstOrDefault(pool => pool.Tags.Any(tag => LootMatching.IsTagOrBelow(containerTag, tag))));
 
-    // One stack from weighted entries: an entry that still has an item not in the container, then one of its items by
-    // the profiles' multiplier. Null when no entry has one left.
-    private (RolledStack Stack, RollItem Item)? Draw(IReadOnlyList<DrawEntry> entries, List<RollItem> present, bool avoidGroups, Random random)
+    // Adds the extra stack, when the container has a free slot and the chance roll succeeds.
+    private void AddExtraStack(Prepared prepared, List<RolledStack> stacks, List<RollItem> present, int slotCount, Random random)
+    {
+        if (stacks.Count < slotCount && random.NextDouble() < prepared.ExtraChance)
+        {
+            Draw(prepared.ExtraEntries, stacks, present, slotCount, true, random);
+        }
+    }
+
+    // Adds one stack from weighted entries: an entry that still has an item not in the container, then one of its items by
+    // the profiles' multiplier, then the ammunition it brings while there is a slot for it. The extra stack and entries with
+    // ammunition also keep the avoid groups, so a container gets one weapon at most from those. False when no entry has an
+    // item left. The stacks' durability (an entry's durability) does not change the odds, so it is not drawn.
+    private bool Draw(IReadOnlyList<DrawEntry> entries, List<RolledStack> stacks, List<RollItem> present, int slotCount, bool extra, Random random)
     {
         (DrawEntry Entry, WeightedItem[] Items)[] open =
         [
-            .. entries.Select(entry => (Entry: entry, Items: entry.Items.Where(item => avoidGroups ? present.TrueForAll(other => Fits(item.Item, other))
+            .. entries.Select(entry => (Entry: entry, Items: entry.Items.Where(item => extra || entry.Ammo is not null ? present.TrueForAll(other => Fits(item.Item, other))
                     : present.TrueForAll(other => !ReferenceEquals(other, item.Item))).ToArray()))
                 .Where(entry => entry.Items.Length > 0 && entry.Entry.Weight > 0),
         ];
         if (open.Length == 0)
         {
-            return null;
+            return false;
         }
 
         double roll = random.NextDouble() * open.Sum(entry => entry.Entry.Weight);
@@ -263,7 +283,17 @@ public sealed class ContainerContentRolls
         }
 
         RollItem item = items[Pick(items, entry => entry.Weight, random)].Item;
-        return (new RolledStack(item.TechnicalName, item.Label, Amount(item, chosen.AmountRange, random), chosen.Group, chosen.Added), item);
+        stacks.Add(new RolledStack(item.TechnicalName, item.Label, Amount(item, chosen.AmountRange, random), extra ? $"{ExtraGroup}: {chosen.Group}" : chosen.Group, chosen.Added));
+        present.Add(item);
+        if (chosen.Ammo is not { } rounds || present.Count >= slotCount || item.Ammunition is not { } name || _itemsByName.GetValueOrDefault(name) is not { } ammunition
+            || present.Exists(other => ReferenceEquals(other, ammunition)))
+        {
+            return true;
+        }
+
+        stacks.Add(new RolledStack(ammunition.TechnicalName, ammunition.Label, Amount(ammunition, rounds, random), $"{AmmunitionGroup}: {chosen.Group}"));
+        present.Add(ammunition);
+        return true;
     }
 
     /// <summary>
@@ -442,7 +472,10 @@ public sealed class ContainerContentRolls
     // A type pool or extra stack entry's items, filtered and weighted by the profiles.
     private DrawEntry EntryOf(LootTypeEntry entry, MergedProfile profile) =>
         new(entry.Text, entry.Weight, new CountRange(entry.Amount.Min, entry.Amount.Max),
-            [.. Offered(entry, _data.Items, _items).Where(profile.Keeps).Select(item => new WeightedItem(item, profile.Multiplier(item)))], false);
+            [.. Offered(entry, _data.ContainerItems, _containerItems).Where(profile.Keeps).Select(item => new WeightedItem(item, profile.Multiplier(item)))], false)
+        {
+            Ammo = entry.Ammo is { } ammo ? new CountRange(ammo.Min, ammo.Max) : null,
+        };
 
     // The pool of the tag itself, else of its nearest parent tag.
     private PreparedPool? FindTablePool(string containerTag)
@@ -486,7 +519,11 @@ public sealed class ContainerContentRolls
 
     private sealed record WeightedItem(RollItem Item, double Weight);
 
-    private sealed record DrawEntry(string Group, double Weight, CountRange AmountRange, WeightedItem[] Items, bool Added);
+    private sealed record DrawEntry(string Group, double Weight, CountRange AmountRange, WeightedItem[] Items, bool Added)
+    {
+        // Rounds of its ammunition a weapon brings, or null for none.
+        public CountRange? Ammo { get; init; }
+    }
 
     // What a container of one tag and class draws from: its merged profile, then its type pool's entries or its table
     // pool's candidates, its forced first tier and its extra stack.

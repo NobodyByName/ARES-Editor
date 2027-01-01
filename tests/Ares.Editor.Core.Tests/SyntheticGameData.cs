@@ -59,6 +59,7 @@ internal static class SyntheticGameData
                {"socketTag": "Socket.Loot", "excludeTags": ["Socket.Loot.Nature"]}], "lootAvoidGroups": []}
             ]
             """);
+        folder.Write("firearms.json", "[]");
         folder.Write("item-values.json", """
             [
               {"assetId": 11, "name": "Battery", "scrapValue": 1, "economyValue": 1},

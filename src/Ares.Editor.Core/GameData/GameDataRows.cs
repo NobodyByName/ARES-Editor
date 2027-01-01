@@ -62,7 +62,10 @@ internal sealed record UsableItemRow(
     bool HasChildSlots,
     List<string>? DropTags = null,
     List<LootPlacementRow>? LootPlacements = null,
-    List<string>? LootAvoidGroups = null);
+    List<string>? LootAvoidGroups = null,
+    string? ItemClass = null);
+
+internal sealed record FirearmRow(string ItemClass, string? AmmoType);
 
 internal sealed record LootPlacementRow(string SocketTag, List<string> ExcludeTags);
 
@@ -115,6 +118,7 @@ internal sealed record LimiterRow(
 [JsonSerializable(typeof(List<AreaRow>))]
 [JsonSerializable(typeof(List<LimiterRow>))]
 [JsonSerializable(typeof(List<UsableItemRow>))]
+[JsonSerializable(typeof(List<FirearmRow>))]
 [JsonSerializable(typeof(List<ItemValueRow>))]
 [JsonSerializable(typeof(List<ValueTableRow>))]
 [JsonSerializable(typeof(List<ContainerClassRow>))]

@@ -85,6 +85,43 @@ public sealed class RealGameDataTests
     }
 
     [Fact]
+    public void Shipped_type_pools_with_ammo_give_one_weapon_and_what_it_loads()
+    {
+        RealData.RequireGameData();
+        RollData roll = s_workspace.Value.GameData.Roll;
+        LootContentsDocument contents = LootContentsDocument.Load(RealData.ContentFile(LootContentsDocument.FileName));
+        LootTypePool[] pools = [.. contents.TypePools.Where(pool => pool.Tags.Count > 0 && pool.Entries.Any(entry => entry.Ammo is not null))];
+        Assert.SkipWhen(pools.Length == 0, "The content has no type pool with ammo.");
+        Dictionary<string, RollItem> weapons = roll.ContainerItems.Where(item => item.Ammunition is not null).ToDictionary(item => item.TechnicalName, StringComparer.Ordinal);
+        ContainerContentRolls rolls = new(roll, contents);
+        Random random = new(1);
+
+        Assert.Empty(rolls.Problems);
+        Assert.NotEmpty(weapons);
+        Assert.All(weapons.Values, weapon => Assert.Contains(roll.Items, item => item.TechnicalName == weapon.Ammunition));
+        foreach (LootTypePool pool in pools)
+        {
+            int armed = 0;
+            for (int count = 0; count < 2000; count++)
+            {
+                RolledContents rolled = rolls.Roll(pool.Tags[0], "/Game/None.None_C", 8, LootArea.Unknown, random);
+                Assert.Equal(pool.Name, rolled.Pool);
+                RolledStack[] carried = [.. rolled.Stacks.Where(stack => weapons.ContainsKey(stack.Item))];
+                if (carried.Length == 0)
+                {
+                    continue;
+                }
+
+                Assert.Contains(rolled.Stacks, stack => stack.Item == weapons[Assert.Single(carried).Item].Ammunition);
+                armed++;
+            }
+
+            TestContext.Current.SendDiagnosticMessage($"{pool.Name}: {armed / 20.0} % with a weapon");
+            Assert.InRange(armed, 200, 1999);
+        }
+    }
+
+    [Fact]
     public void Container_items_include_the_ferro_found_by_its_technical_name()
     {
         RealData.RequireGameData();
