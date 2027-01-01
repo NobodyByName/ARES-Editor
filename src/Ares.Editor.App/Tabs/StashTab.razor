@@ -39,7 +39,7 @@
                                 <span class="badge">🏁 Largest</span>
                                 @if (stash.CanRemoveLast(shipped))
                                 {
-                                    <button type="button" class="quiet remove" title="Remove this size. Accounts that already bought it get the largest one left and keep their items" @onclick="() => scope.Edit(() => stash.RemoveLast(shipped))">🗑</button>
+                                    <button type="button" class="quiet remove" title="Remove this size. Accounts that already bought it keep their items" @onclick="() => scope.Edit(() => stash.RemoveLast(shipped))">🗑</button>
                                 }
                             </span>
                         }

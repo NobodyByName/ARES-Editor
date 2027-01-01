@@ -8,7 +8,15 @@
         <JsonForm Node="config" Path="@(["definitions", "slotConfig"])" Skip="@([.. s_lists, .. s_links, StashEdit.SlotCount])" />
         @if (JsonEdit.Number(config, StashEdit.SlotCount) is { } slots)
         {
-            <p class="hint">@Display.Count((int)slots, "slot"). The game sets this number and shows the container empty with any other.</p>
+            double? game = StashEdit.GameSlots(Definition, (JsonObject)Scope.File.Shipped);
+            <p class="hint">
+                @(game is null ? "The game doesn't say how many slots this container has, so ARES-Host refuses it."
+                    : $"{Display.Count((int)game, "slot")}. The game sets this number and shows the container empty with any other.")
+            </p>
+            @if (game is { } own && own != slots)
+            {
+                <button type="button" class="quiet" @onclick="() => Scope.Edit(() => JsonEdit.Set(config, StashEdit.SlotCount, own))">↺ Back to @own (now @slots)</button>
+            }
         }
         @foreach (string list in s_lists.Where(name => name != "discriminator" && config.ContainsKey(name)))
         {
