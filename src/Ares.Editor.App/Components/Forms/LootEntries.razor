@@ -35,6 +35,31 @@
                 </span>
             }
             <ListTools List="List" Entry="entry" Copyable="false" />
+            @if (Weapons)
+            {
+                <div class="drop-extra">
+                    @if (entry[Durability] is JsonObject durability)
+                    {
+                        <span class="hint">🔧 Durability</span>
+                        <RangeInput Node="durability" Unit="%" Whole="true" Floor="1" Ceiling="LootTypeEntry.FullDurability" />
+                        <button type="button" class="quiet remove" title="Back to full durability" aria-label="Remove durability" @onclick="() => Scope.Edit(() => entry.Remove(Durability))">✕</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="quiet" title="Full durability. Click to set a range." @onclick="() => Scope.Edit(() => SetDurability(entry))">🔧 Durability 100 %</button>
+                    }
+                    @if (entry[Ammo] is JsonObject ammo)
+                    {
+                        <span class="hint" title="Rounds of its own ammo a weapon brings, in a slot of their own">🟡 Ammo</span>
+                        <RangeInput Node="ammo" Whole="true" Floor="1" />
+                        <button type="button" class="quiet remove" title="Back to weapons without ammo" aria-label="Remove ammo" @onclick="() => Scope.Edit(() => entry.Remove(Ammo))">✕</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="quiet" title="Weapons come without ammo. Click to give each rounds of its own, in a slot of their own." @onclick="() => Scope.Edit(() => entry[Ammo] = Range(10, 30))">🟡 No ammo</button>
+                    }
+                </div>
+            }
             @if (JsonEdit.List(entry, "excludedDropTags") is { } excluded)
             {
                 <div class="drop-extra"><span class="hint">but never</span><TextList List="excluded" Name="excludedDropTags" /></div>
@@ -55,6 +80,8 @@
     private const string Tag = "dropTag";
     private const string Amount = "amount";
     private const string WeightKey = "weight";
+    private const string Durability = "durability";
+    private const string Ammo = "ammo";
 
     /// <summary>The list.</summary>
     [Parameter]
@@ -68,6 +95,10 @@
     /// <summary>Whether an entry can be a kind of item, by its drop tag.</summary>
     [Parameter]
     public bool Kinds { get; set; }
+
+    /// <summary>Whether entries can be weapons, with a durability and ammunition.</summary>
+    [Parameter]
+    public bool Weapons { get; set; }
 
     /// <summary>The file edited.</summary>
     [CascadingParameter]
@@ -86,6 +117,13 @@
     private static double Weight(JsonObject entry) => JsonEdit.Number(entry, WeightKey) ?? 1;
 
     private static JsonObject Range(double min, double max) => new() { ["min"] = JsonEdit.New(min), ["max"] = JsonEdit.New(max) };
+
+    // The server's files list the durability before the ammunition.
+    private static void SetDurability(JsonObject entry)
+    {
+        int ammo = entry.IndexOf(Ammo);
+        entry.Insert(ammo < 0 ? entry.Count : ammo, Durability, Range(LootTypeEntry.FullDurability, LootTypeEntry.FullDurability));
+    }
 
     private void Add(string member, string value)
     {

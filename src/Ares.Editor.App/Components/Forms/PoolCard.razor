@@ -24,7 +24,7 @@
                 continue;
             }
 
-            <div class="labelled"><span class="field-label">@title</span><LootEntries List="drops" Kinds="true" Weighted="@(member == "entries")" /></div>
+            <div class="labelled"><span class="field-label">@title</span><LootEntries List="drops" Kinds="true" Weighted="@(member == "entries")" Weapons="@(member == "entries" && Path is ["typePools"])" /></div>
         }
         @if (JsonEdit.List(Pool, "weights") is { } weights)
         {

@@ -1,8 +1,8 @@
 @* The two ends of a {min, max} pair. *@
 <span class="range">
-    <NumberInput Class="tile-input" Label="Least" Value="Shown(JsonEdit.Number(Node, MinKey))" ValueChanged="value => SetAsync(MinKey, value)" />
+    <NumberInput Class="tile-input" Label="Least" Integer="Whole" Min="Floor" Max="Ceiling" Value="Shown(JsonEdit.Number(Node, MinKey))" ValueChanged="value => SetAsync(MinKey, value)" />
     <span class="range-dash">–</span>
-    <NumberInput Class="tile-input" Label="Most" Value="Shown(JsonEdit.Number(Node, MaxKey))" ValueChanged="value => SetAsync(MaxKey, value)" />
+    <NumberInput Class="tile-input" Label="Most" Integer="Whole" Min="Floor" Max="Ceiling" Value="Shown(JsonEdit.Number(Node, MaxKey))" ValueChanged="value => SetAsync(MaxKey, value)" />
     @if (Unit is not null)
     {
         <span class="unit">@Unit</span>
@@ -30,6 +30,18 @@
     /// <summary>What the file's number is multiplied by to be shown.</summary>
     [Parameter]
     public decimal Scale { get; set; } = 1;
+
+    /// <summary>Whether only whole numbers are allowed.</summary>
+    [Parameter]
+    public bool Whole { get; set; }
+
+    /// <summary>The lowest number allowed, as shown, or null.</summary>
+    [Parameter]
+    public double? Floor { get; set; }
+
+    /// <summary>The highest number allowed, as shown, or null.</summary>
+    [Parameter]
+    public double? Ceiling { get; set; }
 
     /// <summary>Called after a change; the file is marked as edited when there is no handler.</summary>
     [Parameter]

@@ -31,10 +31,15 @@
                     <span class="unit">⚖️</span>
                     <NumberInput Class="tile-input small" Value="entry.Weight" Min="0" Label="@($"Weight of {entry.Text}")" Title="Weight: twice the number, twice as often" ValueChanged="value => Edit(() => entry.Weight = value ?? 1)" />
                     <span class="unit">@Display.Number(Math.Round(entry.Weight / total * 100)) %</span>
+                    <span class="unit" title="Durability in percent, full when empty">🔧</span>
+                    <CountInput Min="entry.Durability?.Min" Max="entry.Durability?.Max" Optional="true" Floor="1" Ceiling="LootTypeEntry.FullDurability" Placeholder="100" Label="@($"durability of {entry.Text}")" Changed="range => SetDurability(entry, range)" />
+                    <span class="unit">%</span>
+                    <span class="unit" title="Rounds of its own ammo a weapon brings, none when empty">🟡</span>
+                    <CountInput Min="entry.Ammo?.Min" Max="entry.Ammo?.Max" Optional="true" Floor="1" Placeholder="0" Label="@($"ammo of {entry.Text}")" Changed="range => SetAmmo(entry, range)" />
                     <button type="button" class="tile-remove" aria-label="@($"Remove {entry.Text}")" @onclick="() => Edit(() => entries.Remove(entry))">✕</button>
                 </MatchTile>
             }
-            <MatchPicker Session="Session" Items="[]" Label="Add" OnPick="picked => Edit(() => extra.AddEntry(picked.DropTag!, 1, 1))" />
+            <MatchPicker Session="Session" Items="[]" Weapons="true" Label="Add" OnPick="picked => Edit(() => extra.AddEntry(picked.DropTag!, 1, 1))" />
             <button type="button" class="quiet" title="Drop this list" @onclick="() => Edit(extra.RemoveEntries)">↺ Use the usual list</button>
         }
         else
@@ -78,6 +83,30 @@
     }
 
     private void Toggle(bool on) => Edit(on ? Profile!.SetExtraStack : Profile!.RemoveExtraStack);
+
+    private void SetDurability(LootTypeEntry entry, (int Min, int Max)? range) => Edit(() =>
+    {
+        if (range is { } set)
+        {
+            entry.SetDurability(set.Min, set.Max);
+        }
+        else
+        {
+            entry.RemoveDurability();
+        }
+    });
+
+    private void SetAmmo(LootTypeEntry entry, (int Min, int Max)? range) => Edit(() =>
+    {
+        if (range is { } set)
+        {
+            entry.SetAmmo(set.Min, set.Max);
+        }
+        else
+        {
+            entry.RemoveAmmo();
+        }
+    });
 
     private void SetAmount(LootTypeEntry entry, (int Min, int Max)? range)
     {

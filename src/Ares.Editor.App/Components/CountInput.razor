@@ -1,8 +1,8 @@
 @* A smallest and a largest whole number. Moving one past the other takes it along. *@
 <span class="range">
-    <NumberInput Class="tile-input small" Value="Min" Optional="Optional" Integer="true" Min="Floor" Placeholder="@Placeholder" Label="@($"Least {Label}")" ValueChanged="value => ChangeAsync(value, Max, minChanged: true)" />
+    <NumberInput Class="tile-input small" Value="Min" Optional="Optional" Integer="true" Min="Floor" Max="Ceiling" Placeholder="@Placeholder" Label="@($"Least {Label}")" ValueChanged="value => ChangeAsync(value, Max, minChanged: true)" />
     <span class="range-dash">–</span>
-    <NumberInput Class="tile-input small" Value="Max" Optional="Optional" Integer="true" Min="Floor" Placeholder="@Placeholder" Label="@($"Most {Label}")" ValueChanged="value => ChangeAsync(Min, value, minChanged: false)" />
+    <NumberInput Class="tile-input small" Value="Max" Optional="Optional" Integer="true" Min="Floor" Max="Ceiling" Placeholder="@Placeholder" Label="@($"Most {Label}")" ValueChanged="value => ChangeAsync(Min, value, minChanged: false)" />
 </span>
 
 @code {
@@ -17,6 +17,10 @@
     /// <summary>The lowest number allowed.</summary>
     [Parameter]
     public double Floor { get; set; }
+
+    /// <summary>The highest number allowed, or null.</summary>
+    [Parameter]
+    public double? Ceiling { get; set; }
 
     /// <summary>Whether both may be empty.</summary>
     [Parameter]

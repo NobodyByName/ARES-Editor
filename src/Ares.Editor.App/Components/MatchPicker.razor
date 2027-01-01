@@ -20,13 +20,19 @@
     [Parameter]
     public bool ItemsFirst { get; set; }
 
+    /// <summary>Whether the kinds include those of weapons and shields.</summary>
+    [Parameter]
+    public bool Weapons { get; set; }
+
     /// <summary>Called with the drop tag or the item picked; the other one is null.</summary>
     [Parameter]
     public EventCallback<(string? DropTag, string? Item)> OnPick { get; set; }
 
     private IEnumerable<GameThing> Things => ItemsFirst ? Single.Concat(Whole) : Whole.Concat(Single);
 
-    private IEnumerable<GameThing> Whole => ProfileTarget.DropTags(Session.Workspace!.GameData.Roll).Select(tag => new GameThing(0, tag, $"{Looks.TagIcon(tag)} Any {Words.OfTag(tag)}", ThingKind.Target));
+    private RollData Roll => Session.Workspace!.GameData.Roll;
+
+    private IEnumerable<GameThing> Whole => ProfileTarget.DropTags(Weapons ? Roll.ContainerItems : Roll.Items).Select(tag => new GameThing(0, tag, $"{Looks.TagIcon(tag)} Any {Words.OfTag(tag)}", ThingKind.Target));
 
     private IEnumerable<GameThing> Single => Items.Select(item => Session.Workspace!.Names.Of(item.TechnicalName)).OrderBy(thing => thing.Name, StringComparer.Ordinal);
 

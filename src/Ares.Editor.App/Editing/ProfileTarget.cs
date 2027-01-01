@@ -95,13 +95,13 @@ public sealed record ProfileTarget(string? Tag, string? Class)
     }
 
     /// <summary>The drop tags the items carry and every tag above them, sorted, for drop tag inputs.</summary>
-    /// <param name="data">What the roll reads from the game data.</param>
+    /// <param name="items">The items of the roll.</param>
     /// <returns>The tags.</returns>
-    public static IReadOnlyList<string> DropTags(RollData data)
+    public static IReadOnlyList<string> DropTags(IReadOnlyList<RollItem> items)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(items);
         SortedSet<string> tags = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string tag in data.Items.SelectMany(item => item.DropTags))
+        foreach (string tag in items.SelectMany(item => item.DropTags))
         {
             for (string current = tag; current.Length > 0; current = current.LastIndexOf('.') is var dot and > 0 ? current[..dot] : string.Empty)
             {

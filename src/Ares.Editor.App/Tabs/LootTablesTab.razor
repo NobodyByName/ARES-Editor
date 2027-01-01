@@ -32,7 +32,7 @@
             {
                 <GroupCard Title="One more stack on top" Icon="➕" Wide="true">
                     <JsonForm Node="extra" Path="@(["extraStack"])" Skip="@(["entries"])" />
-                    <LootEntries List="@(JsonEdit.List(extra, "entries") ?? [])" Kinds="true" />
+                    <LootEntries List="@(JsonEdit.List(extra, "entries") ?? [])" Kinds="true" Weapons="true" />
                 </GroupCard>
             }
             break;

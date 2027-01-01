@@ -20,6 +20,9 @@ What changed for operators in each ARES-Editor release, newest first. Versions a
   rewards, and the texts in every language. Search all 295, exchange two between weeks, and add weeks or a season at the end.
 - Emotes, weapon skins, furniture and what players learn show by name, the parts of an outfit by the outfit's name, and the
   ARCs and groups that quests ask for ("Any ARC", "Heavy ammo weapons") by theirs.
+- **Weapons in containers:** what special containers and the bonus stack draw can have a durability, and bring each weapon's
+  own ammo in a slot of its own. "What's inside" counts those weapons and their ammo too. Needs an ARES-Server that knows
+  these settings; an older one doesn't start with them.
 
 ### Fixed
 
