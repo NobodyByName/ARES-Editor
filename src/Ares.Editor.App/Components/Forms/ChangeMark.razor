@@ -7,7 +7,7 @@
     }
     else if (AsNow(shipped) is var before && !JsonNode.DeepEquals(before, Entry))
     {
-        <button type="button" class="quiet mine" title="You changed this. Click to go back to the shipped version" @onclick="() => Scope.Edit(() => List[List.IndexOf(Entry)] = before)">✎ Changed ↩</button>
+        <button type="button" class="quiet mine" title="You changed this. Click to go back to the shipped version" @onclick="() => Scope.Edit(Restoring ?? (() => List[List.IndexOf(Entry)] = before))">✎ Changed ↩</button>
     }
 }
 
@@ -25,6 +25,10 @@
     /// <summary>A member that follows from the entry's place, so it is no change and stays.</summary>
     [Parameter]
     public string? Keep { get; set; }
+
+    /// <summary>Goes back to the shipped version, in place of only putting it back into the list.</summary>
+    [Parameter]
+    public Action? Restoring { get; set; }
 
     /// <summary>The file edited.</summary>
     [CascadingParameter]

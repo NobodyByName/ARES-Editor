@@ -24,7 +24,7 @@
                 <div class="search-bar">
                     <h2 class="project-title">@IconOf(open) @TitleOf(open)</h2>
                     <span class="bar-gap"></span>
-                    <ChangeMark List="projects" Entry="open" />
+                    <ChangeMark List="projects" Entry="open" Restoring="@(Texts is null ? null : () => Restore(open))" />
                     @if (Texts is not null)
                     {
                         <button type="button" title="A copy with what takes items. It shows the same pictures" disabled="@(!ProjectEdit.Steps(open).Any(TakesItems))" @onclick="() => Copy(scope, open)">⧉ Duplicate</button>
@@ -223,6 +223,12 @@
     private void RemoveStep(JsonObject project, JsonObject step)
     {
         Projects.RemoveStep(project, step);
+        Texts!.Touch();
+    }
+
+    private void Restore(JsonObject project)
+    {
+        Projects.Restore(project);
         Texts!.Touch();
     }
 }

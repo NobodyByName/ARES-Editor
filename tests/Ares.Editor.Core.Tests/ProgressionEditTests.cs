@@ -191,6 +191,26 @@ public sealed class ProgressionEditTests : IDisposable
     }
 
     [Fact]
+    public void A_restored_project_has_the_words_of_its_steps_again()
+    {
+        ContentLibrary library = Library();
+        ContentFile file = library.Require(ProjectEdit.FileName);
+        ContentFile texts = library.Require(ProjectEdit.TextsFileName);
+        JsonObject project = (JsonObject)file.Root["projects"]![0]!;
+        ProjectEdit edit = new(library);
+        edit.AddStep(project, 2, "Third");
+        edit.RemoveStep(project, ProjectEdit.Steps(project)[0]);
+        TextEdit.Set((JsonObject)texts.Root, "en", ["1000", "steps", "1004", "title"], "Huge");
+
+        edit.Restore(project);
+
+        Assert.Null(file.ToChangesText());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "en": { "1000": { "steps": { "1004": { "title": "Huge" } } } } }"""), JsonNode.Parse(texts.ToChangesText()!)));
+        Saves(file);
+        Saves(texts);
+    }
+
+    [Fact]
     public void A_copied_project_has_ids_and_texts_of_its_own_and_leaves_the_quests()
     {
         ContentLibrary library = Library();

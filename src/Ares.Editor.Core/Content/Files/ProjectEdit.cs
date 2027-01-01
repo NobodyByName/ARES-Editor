@@ -76,6 +76,42 @@ public sealed class ProjectEdit(ContentLibrary library)
     }
 
     /// <summary>
+    /// Goes back to the shipped version of a project. Steps the operator added go with their words, and removed ones come back with
+    /// theirs; other changed words stay. Does nothing for a project the operator added.
+    /// </summary>
+    /// <param name="project">The project.</param>
+    public void Restore(JsonObject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (library.Require(FileName).ShippedOf(project)?.DeepClone() is not JsonObject shipped)
+        {
+            return;
+        }
+
+        string[] before = [.. Steps(project).Select(Key)];
+        string[] after = [.. Steps(shipped).Select(Key)];
+        JsonArray projects = (JsonArray)project.Parent!;
+        projects[projects.IndexOf(project)] = shipped;
+        foreach ((string code, JsonNode? language) in Texts.ToArray())
+        {
+            JsonObject? steps = JsonEdit.Group(JsonEdit.Group(language, Key(shipped)), StepList);
+            foreach (string added in before.Except(after))
+            {
+                steps?.Remove(added);
+            }
+
+            JsonObject? old = JsonEdit.Group(JsonEdit.Group(JsonEdit.Group(library.Require(TextsFileName).Shipped, code), Key(shipped)), StepList);
+            foreach (string removed in after.Except(before))
+            {
+                foreach (string name in JsonEdit.Group(old, removed)?.Select(text => text.Key) ?? [])
+                {
+                    TextEdit.Set(Texts, code, [Key(shipped), StepList, removed, name], JsonEdit.Text(JsonEdit.Group(old, removed), name));
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Adds a copy of a project that waits for no other. The game shows it with the pictures of the first one. Steps and goals that ask
     /// for quests stay behind: a quest counts for one goal alone.
     /// </summary>
