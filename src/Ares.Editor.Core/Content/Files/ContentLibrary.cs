@@ -6,6 +6,9 @@ public sealed class ContentLibrary
     // Holds the settings of plugins, which are no content files.
     private const string PluginsFolder = "plugins/";
 
+    // Holds the walks ARCs learned, each with the numbers of its network next to it. There is nothing in them to edit.
+    private const string WalksFolder = "walks/";
+
     private readonly Dictionary<string, ContentFile> _byName;
 
     private ContentLibrary(string directory, string changesDirectory, List<ContentFile> files)
@@ -31,7 +34,7 @@ public sealed class ContentLibrary
     /// <summary>The files that differ from the shipped ones, unsaved edits included.</summary>
     public IEnumerable<ContentFile> Changed => Files.Where(file => file.IsChanged);
 
-    /// <summary>Reads every JSON file of a content folder, and the changes to them.</summary>
+    /// <summary>Reads every JSON file of a content folder but the walks of ARCs, and the changes to them.</summary>
     /// <param name="directory">The folder.</param>
     /// <param name="changesDirectory">The changes folder; it may be missing.</param>
     /// <returns>The library.</returns>
@@ -95,5 +98,6 @@ public sealed class ContentLibrary
 
     private static string[] NamesIn(string directory) =>
         [.. System.IO.Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(directory, path).Replace('\\', '/')).Order(StringComparer.Ordinal)];
+            .Select(path => Path.GetRelativePath(directory, path).Replace('\\', '/'))
+            .Where(static name => !name.StartsWith(WalksFolder, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
 }

@@ -141,6 +141,19 @@ public sealed class ContentLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Walks_and_settings_of_plugins_are_left_alone()
+    {
+        _folder.Write("content/file.json", """{ "a": 1 }""");
+        _folder.Write("content/walks/leaper/run.json", "{}");
+        _folder.Write("my-changes/walks/leaper/walk.json", "{}");
+        _folder.Write("my-changes/plugins/hello.json", "{}");
+
+        ContentLibrary library = ContentLibrary.Load(Path.Combine(_folder.Path, "content"), Path.Combine(_folder.Path, "my-changes"));
+
+        Assert.Equal("file.json", Assert.Single(library.Files).Name);
+    }
+
+    [Fact]
     public void Edits_all_over_the_shipped_files_come_back_from_their_changes()
     {
         Random random = new(7);
