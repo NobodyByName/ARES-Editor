@@ -45,8 +45,10 @@ public static class ArcCatalog
         new("wasp", "Wasp", "DA_EnemyType_LightDrone_02", ArcBody.Drone, 2, "Light gun drone"),
         new("firefly", "Firefly", "DA_EnemyType_EliteDrone_Flamethrower", ArcBody.Drone, 3, "Flamethrower drone"),
         new("hornet", "Hornet", "DA_EnemyType_LightDroneElite", ArcBody.Drone, 3, "Armored drone with stun bolts"),
+        new("reclaimer", "Reclaimer", "DA_EnemyType_Courier", ArcBody.HeavyDrone, 1, "Unarmed, carries raiders up to the Frigate"),
         new("rocketeer", "Rocketeer", "DA_EnemyType_HeavyDroneMissile", ArcBody.HeavyDrone, 4, "Heavy missile drone"),
         new("vaporizer", "Vaporizer", "DA_EnemyType_HeavyDrone_Laser", ArcBody.HeavyDrone, 4, "Heavy laser drone"),
+        new("turbine", "Turbine", "DA_EnemyType_Monolith", ArcBody.HeavyDrone, 4, "Lays mines, lands and sends lightning"),
         new("pop", "Pop", "DA_EnemyType_RollBot_Pop", ArcBody.Ball, 1, "Leaps and blows itself up"),
         new("fireball", "Fireball", "DA_EnemyType_RollBot_Flamethrower", ArcBody.Ball, 2, "Rolls up and burns"),
         new("comet", "Comet", "DA_EnemyType_Rollbot_Boom", ArcBody.Ball, 3, "Charges, then explodes"),
@@ -63,7 +65,6 @@ public static class ArcCatalog
         new("turret", "Turret", "DA_EnemyType_TurretEnemy", ArcBody.Turret, 1, "Fixed gun"),
         new("sentinel", "Sentinel", "DA_EnemyType_Sniper", ArcBody.Turret, 3, "Fixed long-range sniper"),
         new("frigatecannon", "Frigate cannon", "DA_EnemyType_Rose", ArcBody.Turret, 5, "Shells the ground below the ship"),
-        new("turbine", "Turbine", "DA_EnemyType_Monolith", ArcBody.HeavyDrone, 4, "Not in ARES yet"),
         new("hydra", "Hydra", "DA_EnemyType_Kebab_Gatling", ArcBody.Crawler, 4, "Not in ARES yet"),
     ];
 
